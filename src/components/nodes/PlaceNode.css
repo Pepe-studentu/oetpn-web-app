@@ -1,0 +1,39 @@
+/* Hide the connection handle dots */
+.react-flow__handle {
+  display: none !important;
+}
+
+.place-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: auto;
+}
+
+.place-circle {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 2px solid #333;
+  background-color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  transition: all 0.2s ease;
+}
+
+.place-node:hover .place-circle {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.place-label {
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  color: #333;
+  user-select: none;
+  pointer-events: none;
+  max-width: 90px;
+  word-break: break-word;
+  margin-top: 8px;
+  white-space: nowrap;
+}
