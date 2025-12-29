@@ -4,19 +4,31 @@ import type { NodeProps } from 'reactflow';
 import type { TransitionData } from '../../types';
 import './TransitionNode.css';
 
-const TransitionNode = memo(({ data }: NodeProps<TransitionData>) => {
+const TransitionNode = memo(({ data, selected }: NodeProps<TransitionData>) => {
   return (
-    <div className="transition-node">
-      {/* Handles positioned at center of 60px rectangle (30px from top) */}
+    <div className={`transition-node ${selected ? 'selected' : ''}`}>
+      {/* Handles positioned at center of rectangle - invisible but functional */}
       <Handle
         type="target"
-        position={Position.Left}
-        style={{ left: '50%', top: '30px', transform: 'translate(-50%, -50%)' }}
+        position={Position.Top}
+        style={{
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-50%, -50%)',
+          opacity: 0,
+          pointerEvents: 'none'
+        }}
       />
       <Handle
         type="source"
-        position={Position.Left}
-        style={{ left: '50%', top: '30px', transform: 'translate(-50%, -50%)' }}
+        position={Position.Bottom}
+        style={{
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-50%, -50%)',
+          opacity: 0,
+          pointerEvents: 'none'
+        }}
       />
       <div className="transition-rect" />
       <div className="transition-label">{data.name}</div>

@@ -26,6 +26,12 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
+/* Selection indicator */
+.place-node.selected .place-circle {
+  border: 3px solid #2196F3;
+  box-shadow: 0 0 0 2px rgba(33, 150, 243, 0.2);
+}
+
 .place-label {
   font-size: 13px;
   font-weight: 500;

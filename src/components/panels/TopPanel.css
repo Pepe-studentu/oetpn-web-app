@@ -1,0 +1,28 @@
+.top-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  background-color: #f5f5f5;
+  border-bottom: 1px solid #ddd;
+}
+
+.panel-header {
+  padding: 8px 16px;
+  font-weight: 600;
+  font-size: 14px;
+  background-color: #e8e8e8;
+  border-bottom: 1px solid #ddd;
+}
+
+.panel-content {
+  padding: 12px 16px;
+  flex: 1;
+  overflow: auto;
+}
+
+.panel-content p {
+  margin: 0;
+  color: #666;
+  font-size: 13px;
+}

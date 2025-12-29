@@ -49,16 +49,92 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
   const [addMode, setAddMode] = useState<'place' | 'transition' | null>(null);
   const [connectionMode, setConnectionMode] = useState(false);
   const [sourceNodeId, setSourceNodeId] = useState<string | null>(null);
-  const { project } = useReactFlow();
+  const [clipboard, setClipboard] = useState<{ nodes: Node[]; edges: Edge[] }>({
+    nodes: [],
+    edges: [],
+  });
+  const { screenToFlowPosition } = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
+
+  // Helper: Increment name for copy/paste (P_a1 -> P_a2, P_a -> P_a1)
+  const incrementName = useCallback((name: string): string => {
+    const match = name.match(/^(.+?)(\d+)$/);
+    if (match) {
+      return `${match[1]}${parseInt(match[2]) + 1}`;
+    } else {
+      return `${name}1`;
+    }
+  }, []);
+
+  // Helper: Copy selected nodes and edges
+  const handleCopy = useCallback(() => {
+    const selectedNodes = nodes.filter((n) => n.selected);
+    const selectedEdges = edges.filter((e) => e.selected);
+    setClipboard({ nodes: selectedNodes, edges: selectedEdges });
+  }, [nodes, edges]);
+
+  // Helper: Paste copied nodes and edges
+  const handlePaste = useCallback(() => {
+    if (!clipboard.nodes.length) return;
+
+    const idMapping = new Map<string, string>();
+    const offset = 100; // Paste offset in pixels
+
+    // Clone nodes with new IDs and offset positions
+    const newNodes = clipboard.nodes.map((node) => {
+      const newId = `${node.type}-${Date.now()}-${Math.random()}`;
+      idMapping.set(node.id, newId);
+
+      return {
+        ...node,
+        id: newId,
+        position: {
+          x: node.position.x + offset,
+          y: node.position.y + offset,
+        },
+        data: {
+          ...node.data,
+          id: newId,
+          name: incrementName(node.data.name),
+        },
+        selected: true,
+      };
+    });
+
+    // Clone edges that connect pasted nodes
+    const newEdges = clipboard.edges
+      .filter((edge) => idMapping.has(edge.source) && idMapping.has(edge.target))
+      .map((edge) => {
+        // Look up node types from clipboard (original nodes), not from current state
+        const sourceNode = clipboard.nodes.find((n) => n.id === edge.source);
+        const targetNode = clipboard.nodes.find((n) => n.id === edge.target);
+
+        return {
+          ...edge,
+          id: `edge-${Date.now()}-${Math.random()}`,
+          source: idMapping.get(edge.source)!,
+          target: idMapping.get(edge.target)!,
+          data: {
+            ...edge.data,
+            id: `arc-${Date.now()}`,
+            sourceType: (sourceNode?.type || 'place') as 'place' | 'transition',
+            targetType: (targetNode?.type || 'place') as 'place' | 'transition',
+          },
+        };
+      });
+
+    // Deselect existing nodes and add new ones
+    setNodes((nds) => [...nds.map((n) => ({ ...n, selected: false })), ...newNodes]);
+    setEdges((eds) => [...eds, ...newEdges]);
+  }, [clipboard, nodes, incrementName, setNodes, setEdges]);
 
   // Add a new place node
   const handleAddPlace = useCallback(
     (event: React.MouseEvent) => {
       if (addMode !== 'place') return;
 
-      // Use the project function to convert screen coordinates to canvas coordinates
-      const position = project({
+      // Use screenToFlowPosition which handles offset automatically
+      const position = screenToFlowPosition({
         x: event.clientX,
         y: event.clientY,
       });
@@ -79,7 +155,7 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
       setNodes((nds) => [...nds, newPlace]);
       // Keep mode active (don't set to null)
     },
-    [addMode, project, setNodes]
+    [addMode, screenToFlowPosition, setNodes]
   );
 
   // Add a new transition node
@@ -87,8 +163,8 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
     (event: React.MouseEvent) => {
       if (addMode !== 'transition') return;
 
-      // Use the project function to convert screen coordinates to canvas coordinates
-      const position = project({
+      // Use screenToFlowPosition which handles offset automatically
+      const position = screenToFlowPosition({
         x: event.clientX,
         y: event.clientY,
       });
@@ -109,21 +185,22 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
       setNodes((nds) => [...nds, newTransition]);
       // Keep mode active (don't set to null)
     },
-    [addMode, project, setNodes]
+    [addMode, screenToFlowPosition, setNodes]
   );
 
   // Handle keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'p' || e.key === 'P') {
+      // Mode toggles (P, T, C)
+      if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey) {
         setAddMode(addMode === 'place' ? null : 'place');
         setConnectionMode(false);
         setSourceNodeId(null);
-      } else if (e.key === 't' || e.key === 'T') {
+      } else if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey) {
         setAddMode(addMode === 'transition' ? null : 'transition');
         setConnectionMode(false);
         setSourceNodeId(null);
-      } else if (e.key === 'c' || e.key === 'C') {
+      } else if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey) {
         setConnectionMode(!connectionMode);
         setAddMode(null);
         setSourceNodeId(null);
@@ -131,27 +208,40 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
         setAddMode(null);
         setConnectionMode(false);
         setSourceNodeId(null);
-      } else if (e.key === 'Delete') {
-        // Delete selected edge
-        const selectedEdge = edges.find((edge) => edge.selected);
-        if (selectedEdge) {
-          setEdges((eds) => eds.filter((edge) => edge.id !== selectedEdge.id));
-        }
+      }
+      // Selection operations
+      else if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
+        // Ctrl+A - Select all
+        e.preventDefault();
+        setNodes((nds) => nds.map((n) => ({ ...n, selected: true })));
+        setEdges((eds) => eds.map((edge) => ({ ...edge, selected: true })));
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        // Delete - Remove selected nodes and edges
+        setNodes((nds) => nds.filter((n) => !n.selected));
+        setEdges((eds) => eds.filter((edge) => !edge.selected));
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
+        // Ctrl+C - Copy
+        e.preventDefault();
+        handleCopy();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
+        // Ctrl+V - Paste
+        e.preventDefault();
+        handlePaste();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [addMode, connectionMode, edges, setEdges]);
+  }, [addMode, connectionMode, edges, nodes, setEdges, setNodes, handleCopy, handlePaste]);
 
   // Handle canvas pane click
-  const handlePaneClick = (event: React.MouseEvent) => {
+  const handlePaneClick = useCallback((event: React.MouseEvent) => {
     if (addMode === 'place') {
       handleAddPlace(event);
     } else if (addMode === 'transition') {
       handleAddTransition(event);
     }
-  };
+  }, [addMode, handleAddPlace, handleAddTransition]);
 
   // Handle node selection
   const handleNodeClick = useCallback(
@@ -166,14 +256,6 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
             const priority = getNextPriority(node.id, edges);
             const sourceNode = nodes.find((n) => n.id === sourceNodeId);
             const targetNode = nodes.find((n) => n.id === node.id);
-
-            console.log('Creating arc:', {
-              sourceNodeId,
-              targetNodeId: node.id,
-              sourceNode: sourceNode ? { id: sourceNode.id, position: sourceNode.position, type: sourceNode.type } : null,
-              targetNode: targetNode ? { id: targetNode.id, position: targetNode.position, type: targetNode.type } : null,
-              priority,
-            });
 
             const newEdge: Edge<ArcData> = {
               id: `edge-${sourceNodeId}-${node.id}-${Date.now()}`,
@@ -194,7 +276,7 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
           // If invalid, silently do nothing
         }
       } else {
-        // Normal selection mode
+        // Normal selection mode - let React Flow handle selection naturally
         onNodeSelect?.(node.id);
       }
     },
@@ -202,9 +284,13 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
   );
 
   // Handle edge selection
-  const handleEdgeClick = (_e: React.MouseEvent, edge: Edge) => {
-    onEdgeSelect?.(edge.id);
-  };
+  const handleEdgeClick = useCallback(
+    (_e: React.MouseEvent, edge: Edge) => {
+      // Let React Flow handle selection naturally
+      onEdgeSelect?.(edge.id);
+    },
+    [onEdgeSelect]
+  );
 
   // Handle new connections
   const onConnect = useCallback(
@@ -270,6 +356,9 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
         nodesDraggable={isNormalMode}
         nodesConnectable={false}
         elementsSelectable={isNormalMode}
+        selectionOnDrag={isNormalMode}
+        selectionKeyCode="Shift"
+        multiSelectionKeyCode="Shift"
         panOnDrag={isNormalMode}
         panOnScroll={true}
         zoomOnScroll={true}

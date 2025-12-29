@@ -15,16 +15,6 @@ const ArcEdge = memo(
     selected,
     markerEnd,
   }: EdgeProps<ArcData>) => {
-    // DEBUG: Log coordinates to console
-    console.log('ArcEdge coordinates:', {
-      id,
-      sourceX,
-      sourceY,
-      targetX,
-      targetY,
-      markerEnd,
-    });
-
     // Calculate direction vector
     const dx = targetX - sourceX;
     const dy = targetY - sourceY;

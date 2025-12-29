@@ -25,6 +25,11 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
+/* Selection indicator */
+.transition-node.selected .transition-rect {
+  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.4);
+}
+
 .transition-label {
   font-size: 13px;
   font-weight: 500;
