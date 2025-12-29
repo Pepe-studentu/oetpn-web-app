@@ -19,3 +19,29 @@
   border: 1px solid #ddd;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
+
+/* Override cursor when nodes are not draggable (in P/C/T modes) */
+.canvas-container .react-flow__node {
+  cursor: default !important;
+}
+
+.canvas-container .react-flow__pane {
+  cursor: default !important;
+}
+
+/* Grab cursor only when in normal mode and draggable */
+.canvas-container.normal-mode .react-flow__node {
+  cursor: grab !important;
+}
+
+.canvas-container.normal-mode .react-flow__node:active {
+  cursor: grabbing !important;
+}
+
+.canvas-container.normal-mode .react-flow__pane {
+  cursor: grab !important;
+}
+
+.canvas-container.normal-mode .react-flow__pane:active {
+  cursor: grabbing !important;
+}

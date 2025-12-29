@@ -1,0 +1,48 @@
+/* Arc SVG container */
+.arc-edge-svg {
+  overflow: visible;
+}
+
+/* Arc path (line) styling */
+.arc-path {
+  stroke: #000;
+  stroke-width: 2px;
+  fill: none;
+  pointer-events: stroke;
+}
+
+.arc-path.selected {
+  stroke: #2196F3;
+  stroke-width: 3px;
+}
+
+/* Priority badge */
+.arc-priority-badge {
+  background-color: #fff;
+  border: 2px solid #000;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.arc-priority-badge.selected {
+  background-color: #2196F3;
+  border-color: #1976D2;
+  color: #fff;
+}
+
+/* Arrowhead marker */
+.arc-arrowhead {
+  fill: #000;
+}
+
+.arc-arrowhead.selected {
+  fill: #2196F3;
+}

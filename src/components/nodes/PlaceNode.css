@@ -1,6 +1,7 @@
-/* Hide the connection handle dots */
+/* Hide the connection handle dots visually but keep them in DOM */
 .react-flow__handle {
-  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .place-node {

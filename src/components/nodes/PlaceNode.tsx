@@ -7,10 +7,19 @@ import './PlaceNode.css';
 const PlaceNode = memo(({ data }: NodeProps<PlaceData>) => {
   return (
     <div className="place-node">
-      <Handle type="target" position={Position.Top} />
+      {/* Handles positioned at center of 60px circle (30px from top) */}
+      <Handle
+        type="target"
+        position={Position.Left}
+        style={{ left: '50%', top: '30px', transform: 'translate(-50%, -50%)' }}
+      />
+      <Handle
+        type="source"
+        position={Position.Left}
+        style={{ left: '50%', top: '30px', transform: 'translate(-50%, -50%)' }}
+      />
       <div className="place-circle" />
       <div className="place-label">{data.name}</div>
-      <Handle type="source" position={Position.Bottom} />
     </div>
   );
 });

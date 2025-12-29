@@ -23,6 +23,8 @@ export interface TransitionData {
 export interface ArcData {
   id: string;
   priority: number;
+  sourceType: 'place' | 'transition';
+  targetType: 'place' | 'transition';
 }
 
 // React Flow Node types
