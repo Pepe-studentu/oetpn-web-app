@@ -9,6 +9,7 @@
   width: 9px;
   height: 60px;
   overflow: visible;
+  transition: transform 0.2s ease;
 }
 
 .transition-rect {

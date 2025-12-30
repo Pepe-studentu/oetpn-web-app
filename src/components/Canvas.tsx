@@ -254,6 +254,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
           delay: 0,
           isAsync: false,
           tags: [],
+          rotation: 0, // Default vertical orientation
         },
       };
 
@@ -311,6 +312,35 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         setSourceNodeId(null);
         setCursorPosition(null);
         setIsHoveringNode(false);
+      }
+      // Rotation operations
+      else if ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R')) {
+        // Ctrl+R - Rotate selected transitions
+        e.preventDefault();
+
+        const selectedTransitions = nodes.filter(
+          (n) => n.selected && n.type === 'transition'
+        );
+
+        if (selectedTransitions.length > 0) {
+          setNodes((nds) =>
+            nds.map((node) => {
+              if (node.selected && node.type === 'transition') {
+                const currentRotation = (node.data as TransitionData).rotation || 0;
+                const nextRotation = (currentRotation + 45) % 360;
+
+                return {
+                  ...node,
+                  data: {
+                    ...node.data,
+                    rotation: nextRotation,
+                  },
+                };
+              }
+              return node;
+            })
+          );
+        }
       }
       // Selection operations
       else if ((e.ctrlKey || e.metaKey) && e.key === 'a') {

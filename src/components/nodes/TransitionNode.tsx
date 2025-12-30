@@ -5,8 +5,13 @@ import type { TransitionData } from '../../types';
 import './TransitionNode.css';
 
 const TransitionNode = memo(({ data, selected }: NodeProps<TransitionData>) => {
+  const rotation = data.rotation || 0; // Default to 0° (vertical) if not set
+
   return (
-    <div className={`transition-node ${selected ? 'selected' : ''}`}>
+    <div
+      className={`transition-node ${selected ? 'selected' : ''}`}
+      style={{ transform: `rotate(${rotation}deg)` }}
+    >
       {/* Handles positioned at center of rectangle - invisible but functional */}
       <Handle
         type="target"
@@ -33,8 +38,14 @@ const TransitionNode = memo(({ data, selected }: NodeProps<TransitionData>) => {
         }}
       />
       <div className="transition-rect" />
-      <div className="transition-label">{data.name}</div>
-      {data.delay > 0 && <div className="transition-delay">[{data.delay}]</div>}
+      <div className="transition-label" style={{ transform: `rotate(-${rotation}deg)` }}>
+        {data.name}
+      </div>
+      {data.delay > 0 && (
+        <div className="transition-delay" style={{ transform: `rotate(-${rotation}deg)` }}>
+          [{data.delay}]
+        </div>
+      )}
     </div>
   );
 });

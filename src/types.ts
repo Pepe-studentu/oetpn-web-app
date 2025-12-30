@@ -38,6 +38,7 @@ export interface TransitionData {
   delay: number;
   isAsync: boolean;
   tags: string[];
+  rotation: number; // Rotation in degrees: 0-315 in 45° increments, default 0 (vertical)
 }
 
 // Arc/Edge type definition
