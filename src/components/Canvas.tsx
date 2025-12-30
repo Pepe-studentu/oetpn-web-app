@@ -18,9 +18,12 @@ import type { PlaceData, TransitionData, ArcData } from '../types';
 import {
   getNextPlaceName,
   getNextTransitionName,
+  syncPlaceCounter,
+  syncTransitionCounter,
 } from '../types';
 import { isValidConnection, getNextPriority } from '../utils/connectionUtils';
 import CursorPreview from './CursorPreview';
+import { useHistory } from '../hooks/useHistory';
 import './Canvas.css';
 
 const nodeTypes = {
@@ -44,6 +47,11 @@ export interface CanvasRef {
   updateEdgeData: (edgeId: string, data: Partial<ArcData>) => void;
   getNodes: () => Node[];
   getEdges: () => Edge[];
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  clearHistory: () => void;
 }
 
 interface CanvasProps {
@@ -55,8 +63,19 @@ interface CanvasProps {
 
 const Canvas = forwardRef<CanvasRef, CanvasProps>(
   ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate }, ref) => {
-  const [nodes, setNodes, onNodesChange] = useNodesState([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+  // History management
+  const {
+    state: historyState,
+    setState: updateHistory,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    clearHistory,
+  } = useHistory<{ nodes: Node[]; edges: Edge[] }>({ nodes: [], edges: [] });
+
+  const [nodes, setNodes, onNodesChange] = useNodesState(historyState.nodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(historyState.edges);
   const [addMode, setAddMode] = useState<'place' | 'transition' | null>(null);
   const [connectionMode, setConnectionMode] = useState(false);
   const [sourceNodeId, setSourceNodeId] = useState<string | null>(null);
@@ -69,6 +88,53 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
   const [cursorPosition, setCursorPosition] = useState<{ x: number; y: number } | null>(null);
   const [isHoveringNode, setIsHoveringNode] = useState(false);
   const rafRef = useRef<number | null>(null);
+
+  // History-aware setters
+  const setNodesWithHistory = useCallback((newNodes: Node[] | ((prev: Node[]) => Node[])) => {
+    const resolvedNodes = typeof newNodes === 'function' ? newNodes(nodes) : newNodes;
+    setNodes(resolvedNodes);
+    updateHistory({ nodes: resolvedNodes, edges });
+  }, [nodes, edges, updateHistory, setNodes]);
+
+  const setEdgesWithHistory = useCallback((newEdges: Edge[] | ((prev: Edge[]) => Edge[])) => {
+    const resolvedEdges = typeof newEdges === 'function' ? newEdges(edges) : newEdges;
+    setEdges(resolvedEdges);
+    updateHistory({ nodes, edges: resolvedEdges });
+  }, [nodes, edges, updateHistory, setEdges]);
+
+  // Atomic setter for both nodes and edges (single history entry)
+  const setBothWithHistory = useCallback((
+    newNodes: Node[] | ((prev: Node[]) => Node[]),
+    newEdges: Edge[] | ((prev: Edge[]) => Edge[])
+  ) => {
+    const resolvedNodes = typeof newNodes === 'function' ? newNodes(nodes) : newNodes;
+    const resolvedEdges = typeof newEdges === 'function' ? newEdges(edges) : newEdges;
+    setNodes(resolvedNodes);
+    setEdges(resolvedEdges);
+    updateHistory({ nodes: resolvedNodes, edges: resolvedEdges });
+  }, [nodes, edges, updateHistory, setNodes, setEdges]);
+
+  // Sync history state to ReactFlow
+  useEffect(() => {
+    setNodes(historyState.nodes);
+    setEdges(historyState.edges);
+  }, [historyState, setNodes, setEdges]);
+
+  // Sync name counters after history changes
+  useEffect(() => {
+    const places = nodes.filter(n => n.type === 'place');
+    const transitions = nodes.filter(n => n.type === 'transition');
+
+    const maxPlace = Math.max(0, ...places.map(n =>
+      parseInt(n.data.name.replace('p', '')) || 0
+    ));
+    const maxTransition = Math.max(0, ...transitions.map(n =>
+      parseInt(n.data.name.replace('t', '')) || 0
+    ));
+
+    syncPlaceCounter(maxPlace);
+    syncTransitionCounter(maxTransition);
+  }, [nodes]);
 
   // Notify parent when nodes or edges change
   useEffect(() => {
@@ -97,7 +163,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
   // Expose methods to parent via ref
   useImperativeHandle(ref, () => ({
     updateNodeData: (nodeId: string, data: Partial<PlaceData | TransitionData>) => {
-      setNodes((nds) =>
+      setNodesWithHistory((nds) =>
         nds.map((node) =>
           node.id === nodeId
             ? { ...node, data: { ...node.data, ...data } }
@@ -106,7 +172,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
       );
     },
     updateEdgeData: (edgeId: string, data: Partial<ArcData>) => {
-      setEdges((eds) =>
+      setEdgesWithHistory((eds) =>
         eds.map((edge) =>
           edge.id === edgeId
             ? { ...edge, data: { ...edge.data, ...data } }
@@ -116,7 +182,12 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     },
     getNodes: () => nodes,
     getEdges: () => edges,
-  }));
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    clearHistory,
+  }), [nodes, edges, setNodesWithHistory, setEdgesWithHistory, undo, redo, canUndo, canRedo, clearHistory]);
 
   // Helper: Increment name for copy/paste (P_a1 -> P_a2, P_a -> P_a1)
   const incrementName = useCallback((name: string): string => {
@@ -192,15 +263,17 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         };
       });
 
-    // Deselect existing nodes and add new ones
-    setNodes((nds) => [...nds.map((n) => ({ ...n, selected: false })), ...newNodes]);
-    setEdges((eds) => [...eds, ...newEdges]);
+    // Deselect existing nodes and add new ones (atomic update - single history entry)
+    setBothWithHistory(
+      (nds) => [...nds.map((n) => ({ ...n, selected: false })), ...newNodes],
+      (eds) => [...eds, ...newEdges]
+    );
 
     // Select the first pasted node
     if (newNodes.length > 0) {
       onNodeSelect?.(newNodes[0].id);
     }
-  }, [clipboard, nodes, incrementName, setNodes, setEdges, onNodeSelect]);
+  }, [clipboard, nodes, incrementName, setBothWithHistory, onNodeSelect]);
 
   // Add a new place node
   const handleAddPlace = useCallback(
@@ -227,10 +300,10 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         },
       };
 
-      setNodes((nds) => [...nds, newPlace]);
+      setNodesWithHistory((nds) => [...nds, newPlace]);
       // Keep mode active (don't set to null)
     },
-    [addMode, screenToFlowPosition, setNodes]
+    [addMode, screenToFlowPosition, setNodesWithHistory]
   );
 
   // Add a new transition node
@@ -258,10 +331,10 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         },
       };
 
-      setNodes((nds) => [...nds, newTransition]);
+      setNodesWithHistory((nds) => [...nds, newTransition]);
       // Keep mode active (don't set to null)
     },
-    [addMode, screenToFlowPosition, setNodes]
+    [addMode, screenToFlowPosition, setNodesWithHistory]
   );
 
   // Cleanup RAF on unmount
@@ -284,6 +357,24 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         target.tagName === 'SELECT' ||
         target.isContentEditable
       ) {
+        return;
+      }
+
+      // Undo/Redo operations
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+        // Ctrl+Z - Undo
+        e.preventDefault();
+        undo();
+        return;
+      } else if ((e.ctrlKey || e.metaKey) && (
+        (e.shiftKey && e.key === 'z') ||
+        (e.shiftKey && e.key === 'Z') ||
+        (!e.shiftKey && e.key === 'y') ||
+        (!e.shiftKey && e.key === 'Y')
+      )) {
+        // Ctrl+Shift+Z or Ctrl+Y - Redo
+        e.preventDefault();
+        redo();
         return;
       }
 
@@ -323,7 +414,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         );
 
         if (selectedTransitions.length > 0) {
-          setNodes((nds) =>
+          setNodesWithHistory((nds) =>
             nds.map((node) => {
               if (node.selected && node.type === 'transition') {
                 const currentRotation = (node.data as TransitionData).rotation || 0;
@@ -349,9 +440,11 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         setNodes((nds) => nds.map((n) => ({ ...n, selected: true })));
         setEdges((eds) => eds.map((edge) => ({ ...edge, selected: true })));
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        // Delete - Remove selected nodes and edges
-        setNodes((nds) => nds.filter((n) => !n.selected));
-        setEdges((eds) => eds.filter((edge) => !edge.selected));
+        // Delete - Remove selected nodes and edges (atomic update - single history entry)
+        setBothWithHistory(
+          (nds) => nds.filter((n) => !n.selected),
+          (eds) => eds.filter((edge) => !edge.selected)
+        );
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
         // Ctrl+C - Copy
         e.preventDefault();
@@ -365,7 +458,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [addMode, connectionMode, edges, nodes, setEdges, setNodes, handleCopy, handlePaste]);
+  }, [addMode, connectionMode, edges, nodes, setEdges, setNodes, setNodesWithHistory, setBothWithHistory, handleCopy, handlePaste, undo, redo]);
 
   // Handle canvas pane click
   const handlePaneClick = useCallback((event: React.MouseEvent) => {
@@ -402,7 +495,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
               },
               type: 'arc',
             };
-            setEdges((eds) => [...eds, newEdge]);
+            setEdgesWithHistory((eds) => [...eds, newEdge]);
             // Stay in connection mode, reset source for next arc
             setSourceNodeId(null);
           }
@@ -413,7 +506,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         onNodeSelect?.(node.id);
       }
     },
-    [connectionMode, sourceNodeId, nodes, edges, setEdges, onNodeSelect]
+    [connectionMode, sourceNodeId, nodes, edges, setEdgesWithHistory, onNodeSelect]
   );
 
   // Handle edge selection
@@ -465,7 +558,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
       const sourceNode = nodes.find((n) => n.id === connection.source);
       const targetNode = nodes.find((n) => n.id === connection.target);
 
-      setEdges((eds) =>
+      setEdgesWithHistory((eds) =>
         addEdge(
           {
             ...connection,
@@ -481,8 +574,13 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         )
       );
     },
-    [setEdges, nodes]
+    [setEdgesWithHistory, nodes]
   );
+
+  // Handle node drag stop - save to history
+  const handleNodeDragStop = useCallback(() => {
+    updateHistory({ nodes, edges });
+  }, [nodes, edges, updateHistory]);
 
   // Get mode indicator text
   const getModeText = () => {
@@ -535,6 +633,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         onPointerMove={handlePointerMove}
         onNodeMouseEnter={handleNodeMouseEnter}
         onNodeMouseLeave={handleNodeMouseLeave}
+        onNodeDragStop={handleNodeDragStop}
       >
         <Background />
         <Controls />

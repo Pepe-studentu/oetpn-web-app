@@ -1,16 +1,53 @@
 import React from 'react';
+import UndoIcon from '@mui/icons-material/Undo';
+import RedoIcon from '@mui/icons-material/Redo';
+import IconButton from '@mui/material/IconButton';
 import './TopPanel.css';
 
 interface TopPanelProps {
   onToggleCollapse?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }
 
-const TopPanel: React.FC<TopPanelProps> = ({ onToggleCollapse }) => {
+const TopPanel: React.FC<TopPanelProps> = ({
+  onToggleCollapse,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+}) => {
   return (
     <div className="top-panel">
       <div className="panel-content">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <p style={{ margin: 0 }}>Simulation controls and mode selection will go here</p>
+
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <IconButton
+              onClick={onUndo}
+              disabled={!canUndo}
+              size="small"
+              title="Undo (Ctrl+Z)"
+            >
+              <UndoIcon fontSize="small" />
+            </IconButton>
+
+            <IconButton
+              onClick={onRedo}
+              disabled={!canRedo}
+              size="small"
+              title="Redo (Ctrl+Shift+Z)"
+            >
+              <RedoIcon fontSize="small" />
+            </IconButton>
+
+            <span style={{ fontSize: '12px', color: '#666' }}>
+              Edit Mode
+            </span>
+          </div>
+
           {onToggleCollapse && (
             <button
               onClick={onToggleCollapse}

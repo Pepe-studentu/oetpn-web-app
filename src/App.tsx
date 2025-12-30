@@ -21,6 +21,8 @@ function App() {
   });
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
 
   const handleMouseDown = useCallback(() => {
     isDraggingRef.current = true;
@@ -68,10 +70,24 @@ function App() {
   // Sync nodes and edges from Canvas
   const handleNodesUpdate = useCallback((newNodes: Node[]) => {
     setNodes(newNodes);
+    // Update history status
+    if (canvasRef.current) {
+      setCanUndo(canvasRef.current.canUndo);
+      setCanRedo(canvasRef.current.canRedo);
+    }
   }, []);
 
   const handleEdgesUpdate = useCallback((newEdges: Edge[]) => {
     setEdges(newEdges);
+  }, []);
+
+  // Undo/Redo handlers
+  const handleUndo = useCallback(() => {
+    canvasRef.current?.undo();
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    canvasRef.current?.redo();
   }, []);
 
   // Add global mouse listeners
@@ -99,7 +115,13 @@ function App() {
         {/* Top Panel - Collapsible */}
         {!topCollapsed && (
           <div className="top-panel-container">
-            <TopPanel onToggleCollapse={() => setTopCollapsed(true)} />
+            <TopPanel
+              onToggleCollapse={() => setTopCollapsed(true)}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              canUndo={canUndo}
+              canRedo={canRedo}
+            />
           </div>
         )}
 

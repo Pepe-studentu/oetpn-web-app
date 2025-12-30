@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Node } from 'reactflow';
 import type { TransitionData } from '../../types';
 import './TransitionProperties.css';
@@ -10,9 +10,31 @@ interface TransitionPropertiesProps {
 
 const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpdate }) => {
   const [newTag, setNewTag] = useState('');
+  // Local state for text/number inputs (only saved on blur)
+  const [localName, setLocalName] = useState(node.data.name);
+  const [localDelay, setLocalDelay] = useState(String(node.data.delay));
+
+  // Sync local state when node changes (e.g., from undo/redo)
+  useEffect(() => {
+    setLocalName(node.data.name);
+    setLocalDelay(String(node.data.delay));
+  }, [node.data.name, node.data.delay]);
 
   const handleChange = (field: keyof TransitionData, value: any) => {
     onUpdate(node.id, { [field]: value });
+  };
+
+  const handleNameBlur = () => {
+    if (localName !== node.data.name) {
+      onUpdate(node.id, { name: localName });
+    }
+  };
+
+  const handleDelayBlur = () => {
+    const newDelay = parseInt(localDelay) || 0;
+    if (newDelay !== node.data.delay) {
+      onUpdate(node.id, { delay: newDelay });
+    }
   };
 
   const handleAddTag = () => {
@@ -41,8 +63,9 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
         <label>Name:</label>
         <input
           type="text"
-          value={node.data.name}
-          onChange={(e) => handleChange('name', e.target.value)}
+          value={localName}
+          onChange={(e) => setLocalName(e.target.value)}
+          onBlur={handleNameBlur}
         />
       </div>
 
@@ -52,8 +75,9 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
         <input
           type="number"
           min="0"
-          value={node.data.delay}
-          onChange={(e) => handleChange('delay', parseInt(e.target.value) || 0)}
+          value={localDelay}
+          onChange={(e) => setLocalDelay(e.target.value)}
+          onBlur={handleDelayBlur}
         />
       </div>
 

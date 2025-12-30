@@ -71,6 +71,14 @@ export function resetCounters() {
   transitionCounter = 0;
 }
 
+export function syncPlaceCounter(value: number) {
+  placeCounter = value;
+}
+
+export function syncTransitionCounter(value: number) {
+  transitionCounter = value;
+}
+
 export function getNextPlaceName(): string {
   return `p${++placeCounter}`;
 }

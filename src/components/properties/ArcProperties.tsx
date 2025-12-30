@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Edge } from 'reactflow';
 import type { ArcData } from '../../types';
 import './ArcProperties.css';
@@ -10,8 +10,19 @@ interface ArcPropertiesProps {
 }
 
 const ArcProperties: React.FC<ArcPropertiesProps> = ({ edge, nodes, onUpdate }) => {
-  const handleChange = (field: keyof ArcData, value: any) => {
-    onUpdate(edge.id, { [field]: value });
+  // Local state for priority input (only saved on blur)
+  const [localPriority, setLocalPriority] = useState(String(edge.data?.priority || 1));
+
+  // Sync local state when edge changes (e.g., from undo/redo)
+  useEffect(() => {
+    setLocalPriority(String(edge.data?.priority || 1));
+  }, [edge.data?.priority]);
+
+  const handlePriorityBlur = () => {
+    const newPriority = parseInt(localPriority) || 1;
+    if (newPriority !== edge.data?.priority) {
+      onUpdate(edge.id, { priority: newPriority });
+    }
   };
 
   // Find source and target node names
@@ -48,8 +59,9 @@ const ArcProperties: React.FC<ArcPropertiesProps> = ({ edge, nodes, onUpdate }) 
         <input
           type="number"
           min="1"
-          value={edge.data?.priority || 1}
-          onChange={(e) => handleChange('priority', parseInt(e.target.value) || 1)}
+          value={localPriority}
+          onChange={(e) => setLocalPriority(e.target.value)}
+          onBlur={handlePriorityBlur}
         />
       </div>
     </div>

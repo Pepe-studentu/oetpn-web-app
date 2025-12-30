@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Node } from 'reactflow';
 import type { PlaceData } from '../../types';
 import TokenList from './TokenList';
@@ -10,6 +10,18 @@ interface PlacePropertiesProps {
 }
 
 const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => {
+  // Local state for text inputs (only saved on blur)
+  const [localName, setLocalName] = useState(node.data.name);
+  const [localCapacity, setLocalCapacity] = useState<string>(
+    node.data.capacity !== undefined ? String(node.data.capacity) : ''
+  );
+
+  // Sync local state when node changes (e.g., from undo/redo)
+  useEffect(() => {
+    setLocalName(node.data.name);
+    setLocalCapacity(node.data.capacity !== undefined ? String(node.data.capacity) : '');
+  }, [node.data.name, node.data.capacity]);
+
   const handleChange = (field: keyof PlaceData, value: any) => {
     // If type changes, clear tokens to avoid type mismatches
     if (field === 'type' && value !== node.data.type) {
@@ -19,14 +31,23 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
     }
   };
 
-  const handleCapacityChange = (value: string) => {
-    const newCapacity = value ? parseInt(value) : undefined;
+  const handleNameBlur = () => {
+    if (localName !== node.data.name) {
+      onUpdate(node.id, { name: localName });
+    }
+  };
+
+  const handleCapacityBlur = () => {
+    const newCapacity = localCapacity ? parseInt(localCapacity) : undefined;
     // Validate: capacity must be >= current token count
     if (newCapacity !== undefined && newCapacity < node.data.tokens.length) {
       alert(`Capacity must be at least ${node.data.tokens.length} (current token count)`);
+      setLocalCapacity(node.data.capacity !== undefined ? String(node.data.capacity) : '');
       return;
     }
-    handleChange('capacity', newCapacity);
+    if (newCapacity !== node.data.capacity) {
+      onUpdate(node.id, { capacity: newCapacity });
+    }
   };
 
   return (
@@ -38,8 +59,9 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
         <label>Name:</label>
         <input
           type="text"
-          value={node.data.name}
-          onChange={(e) => handleChange('name', e.target.value)}
+          value={localName}
+          onChange={(e) => setLocalName(e.target.value)}
+          onBlur={handleNameBlur}
         />
       </div>
 
@@ -65,9 +87,10 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
         <input
           type="number"
           min={node.data.tokens.length}
-          value={node.data.capacity || ''}
+          value={localCapacity}
           placeholder="Unlimited"
-          onChange={(e) => handleCapacityChange(e.target.value)}
+          onChange={(e) => setLocalCapacity(e.target.value)}
+          onBlur={handleCapacityBlur}
         />
       </div>
       {node.data.capacity !== undefined && (
