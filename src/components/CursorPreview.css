@@ -1,0 +1,33 @@
+/* Container for preview elements */
+.cursor-preview-place,
+.cursor-preview-transition {
+  pointer-events: none;
+  z-index: 1000;
+  user-select: none;
+}
+
+/* Place circle preview */
+.preview-circle {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 2px solid #333;
+  background-color: #fff;
+  opacity: 0.4;
+  transition: none; /* No transitions for cursor following */
+}
+
+/* Transition rectangle preview */
+.preview-rect {
+  width: 9px;
+  height: 60px;
+  background-color: #000;
+  opacity: 0.4;
+  transition: none;
+}
+
+/* Arc/connection preview */
+.cursor-preview-arc {
+  z-index: 999; /* Below shape previews but above canvas */
+  pointer-events: none;
+}

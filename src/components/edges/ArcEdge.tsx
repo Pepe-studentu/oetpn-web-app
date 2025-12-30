@@ -26,8 +26,8 @@ const ArcEdge = memo(
 
     // Calculate offset based on node type
     // Places are circles with radius 30px, transitions are 9px × 60px rectangles
-    const sourceOffset = data?.sourceType === 'place' ? 30 : 5;
-    const targetOffset = data?.targetType === 'place' ? 30 : 5;
+    const sourceOffset = data?.sourceType === 'place' ? 30 : 4.5;
+    const targetOffset = data?.targetType === 'place' ? 30 : 4.5;
 
     // Adjust start and end points to account for shape size
     const adjustedSourceX = sourceX + unitX * sourceOffset;

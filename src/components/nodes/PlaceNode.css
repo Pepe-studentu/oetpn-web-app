@@ -5,16 +5,15 @@
 }
 
 .place-node {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  width: auto;
+  position: relative;
+  width: 60px;
+  height: 60px;
+  overflow: visible;
 }
 
 .place-circle {
-  width: 60px;
-  height: 60px;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
   border: 2px solid #333;
   background-color: #fff;
@@ -33,6 +32,11 @@
 }
 
 .place-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 8px;
   font-size: 13px;
   font-weight: 500;
   text-align: center;
@@ -41,6 +45,5 @@
   pointer-events: none;
   max-width: 90px;
   word-break: break-word;
-  margin-top: 8px;
   white-space: nowrap;
 }

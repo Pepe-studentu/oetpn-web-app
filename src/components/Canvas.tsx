@@ -19,6 +19,7 @@ import {
   getNextTransitionName,
 } from '../types';
 import { isValidConnection, getNextPriority } from '../utils/connectionUtils';
+import CursorPreview from './CursorPreview';
 import './Canvas.css';
 
 const nodeTypes = {
@@ -55,6 +56,9 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
   });
   const { screenToFlowPosition } = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
+  const [cursorPosition, setCursorPosition] = useState<{ x: number; y: number } | null>(null);
+  const [isHoveringNode, setIsHoveringNode] = useState(false);
+  const rafRef = useRef<number | null>(null);
 
   // Helper: Increment name for copy/paste (P_a1 -> P_a2, P_a -> P_a1)
   const incrementName = useCallback((name: string): string => {
@@ -188,6 +192,15 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
     [addMode, screenToFlowPosition, setNodes]
   );
 
+  // Cleanup RAF on unmount
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
   // Handle keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -196,18 +209,26 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
         setAddMode(addMode === 'place' ? null : 'place');
         setConnectionMode(false);
         setSourceNodeId(null);
+        setCursorPosition(null);
+        setIsHoveringNode(false);
       } else if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey) {
         setAddMode(addMode === 'transition' ? null : 'transition');
         setConnectionMode(false);
         setSourceNodeId(null);
+        setCursorPosition(null);
+        setIsHoveringNode(false);
       } else if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey) {
         setConnectionMode(!connectionMode);
         setAddMode(null);
         setSourceNodeId(null);
+        setCursorPosition(null);
+        setIsHoveringNode(false);
       } else if (e.key === 'Escape') {
         setAddMode(null);
         setConnectionMode(false);
         setSourceNodeId(null);
+        setCursorPosition(null);
+        setIsHoveringNode(false);
       }
       // Selection operations
       else if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
@@ -292,6 +313,40 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
     [onEdgeSelect]
   );
 
+  // Handle cursor movement for preview
+  const handlePointerMove = useCallback(
+    (event: React.MouseEvent) => {
+      // Only track cursor in add modes or connection mode
+      if (!addMode && !connectionMode) {
+        setCursorPosition(null);
+        return;
+      }
+
+      // Use RAF to throttle updates
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+      }
+
+      rafRef.current = requestAnimationFrame(() => {
+        const position = screenToFlowPosition({
+          x: event.clientX,
+          y: event.clientY,
+        });
+        setCursorPosition(position);
+      });
+    },
+    [addMode, connectionMode, screenToFlowPosition]
+  );
+
+  // Handle node hover for hiding preview
+  const handleNodeMouseEnter = useCallback(() => {
+    setIsHoveringNode(true);
+  }, []);
+
+  const handleNodeMouseLeave = useCallback(() => {
+    setIsHoveringNode(false);
+  }, []);
+
   // Handle new connections
   const onConnect = useCallback(
     (connection: Connection) => {
@@ -365,10 +420,21 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
         onPaneClick={handlePaneClick}
         onNodeClick={handleNodeClick}
         onEdgeClick={handleEdgeClick}
+        onPointerMove={handlePointerMove}
+        onNodeMouseEnter={handleNodeMouseEnter}
+        onNodeMouseLeave={handleNodeMouseLeave}
       >
         <Background />
         <Controls />
         <MiniMap />
+        <CursorPreview
+          mode={addMode}
+          connectionMode={connectionMode}
+          cursorPosition={cursorPosition}
+          isHoveringNode={isHoveringNode}
+          sourceNodeId={sourceNodeId}
+          nodes={nodes}
+        />
       </ReactFlow>
     </div>
   );

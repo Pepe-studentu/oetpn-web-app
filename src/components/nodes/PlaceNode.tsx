@@ -10,8 +10,9 @@ const PlaceNode = memo(({ data, selected }: NodeProps<PlaceData>) => {
       {/* Handles positioned at center of circle - invisible but functional */}
       <Handle
         type="target"
-        position={Position.Top}
+        position={Position.Left}
         style={{
+          position: 'absolute',
           left: '50%',
           top: '50%',
           transform: 'translate(-50%, -50%)',
@@ -21,8 +22,9 @@ const PlaceNode = memo(({ data, selected }: NodeProps<PlaceData>) => {
       />
       <Handle
         type="source"
-        position={Position.Bottom}
+        position={Position.Left}
         style={{
+          position: 'absolute',
           left: '50%',
           top: '50%',
           transform: 'translate(-50%, -50%)',

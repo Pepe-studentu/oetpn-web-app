@@ -10,8 +10,9 @@ const TransitionNode = memo(({ data, selected }: NodeProps<TransitionData>) => {
       {/* Handles positioned at center of rectangle - invisible but functional */}
       <Handle
         type="target"
-        position={Position.Top}
+        position={Position.Left}
         style={{
+          position: 'absolute',
           left: '50%',
           top: '50%',
           transform: 'translate(-50%, -50%)',
@@ -21,8 +22,9 @@ const TransitionNode = memo(({ data, selected }: NodeProps<TransitionData>) => {
       />
       <Handle
         type="source"
-        position={Position.Bottom}
+        position={Position.Left}
         style={{
+          position: 'absolute',
           left: '50%',
           top: '50%',
           transform: 'translate(-50%, -50%)',
