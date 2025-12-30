@@ -1,9 +1,12 @@
 import { ReactFlowProvider } from 'reactflow';
 import { useState, useRef, useCallback, useEffect } from 'react';
+import type { Node, Edge } from 'reactflow';
 import Canvas from './components/Canvas';
+import type { CanvasRef } from './components/Canvas';
 import TopPanel from './components/panels/TopPanel';
 import RightPanel from './components/panels/RightPanel';
 import BottomPanel from './components/panels/BottomPanel';
+import type { SelectedElement, PlaceData, TransitionData, ArcData } from './types';
 import './App.css';
 
 function App() {
@@ -11,6 +14,13 @@ function App() {
   const [topCollapsed, setTopCollapsed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
+  const canvasRef = useRef<CanvasRef>(null);
+  const [selectedElement, setSelectedElement] = useState<SelectedElement>({
+    type: null,
+    id: null,
+  });
+  const [nodes, setNodes] = useState<Node[]>([]);
+  const [edges, setEdges] = useState<Edge[]>([]);
 
   const handleMouseDown = useCallback(() => {
     isDraggingRef.current = true;
@@ -33,6 +43,35 @@ function App() {
 
   const handleMouseUp = useCallback(() => {
     isDraggingRef.current = false;
+  }, []);
+
+  const handleNodeSelect = useCallback((nodeId: string) => {
+    const nodes = canvasRef.current?.getNodes();
+    const node = nodes?.find(n => n.id === nodeId);
+    if (node) {
+      setSelectedElement({ type: node.type as 'place' | 'transition', id: nodeId });
+    }
+  }, []);
+
+  const handleEdgeSelect = useCallback((edgeId: string) => {
+    setSelectedElement({ type: 'arc', id: edgeId });
+  }, []);
+
+  const handleUpdateNode = useCallback((nodeId: string, data: Partial<PlaceData | TransitionData>) => {
+    canvasRef.current?.updateNodeData(nodeId, data);
+  }, []);
+
+  const handleUpdateEdge = useCallback((edgeId: string, data: Partial<ArcData>) => {
+    canvasRef.current?.updateEdgeData(edgeId, data);
+  }, []);
+
+  // Sync nodes and edges from Canvas
+  const handleNodesUpdate = useCallback((newNodes: Node[]) => {
+    setNodes(newNodes);
+  }, []);
+
+  const handleEdgesUpdate = useCallback((newEdges: Edge[]) => {
+    setEdges(newEdges);
   }, []);
 
   // Add global mouse listeners
@@ -74,10 +113,22 @@ function App() {
         {/* Main content: Canvas + Right Panel */}
         <div className="main-content">
           <div className="canvas-container">
-            <Canvas />
+            <Canvas
+              ref={canvasRef}
+              onNodeSelect={handleNodeSelect}
+              onEdgeSelect={handleEdgeSelect}
+              onNodesUpdate={handleNodesUpdate}
+              onEdgesUpdate={handleEdgesUpdate}
+            />
           </div>
           <div className="right-panel-container">
-            <RightPanel />
+            <RightPanel
+              selectedElement={selectedElement}
+              nodes={nodes}
+              edges={edges}
+              onUpdateNode={handleUpdateNode}
+              onUpdateEdge={handleUpdateEdge}
+            />
           </div>
         </div>
 

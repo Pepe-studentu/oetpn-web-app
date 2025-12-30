@@ -1,0 +1,131 @@
+.property-section {
+  padding: 16px;
+}
+
+.property-section h3 {
+  margin: 0 0 16px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+  border-bottom: 2px solid #e0e0e0;
+  padding-bottom: 8px;
+}
+
+.property-field {
+  margin-bottom: 16px;
+}
+
+.property-field label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #555;
+}
+
+.property-field-inline {
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.property-field-inline label {
+  flex-shrink: 0;
+  min-width: 70px;
+  margin-bottom: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #555;
+}
+
+.property-field-inline input,
+.property-field-inline select {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.property-field-inline input:focus,
+.property-field-inline select:focus {
+  outline: none;
+  border-color: #4a90e2;
+}
+
+.property-field input[type="text"],
+.property-field input[type="number"],
+.property-field select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.property-field input[type="text"]:focus,
+.property-field input[type="number"]:focus,
+.property-field select:focus {
+  outline: none;
+  border-color: #4a90e2;
+}
+
+.property-field.checkbox label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.property-field.checkbox input[type="checkbox"] {
+  margin-right: 8px;
+  cursor: pointer;
+}
+
+.property-field.readonly input {
+  background-color: #f5f5f5;
+  cursor: not-allowed;
+}
+
+.tokens-placeholder {
+  padding: 8px;
+  background-color: #f9f9f9;
+  border: 1px dashed #ccc;
+  border-radius: 4px;
+  text-align: center;
+}
+
+.tokens-placeholder p {
+  margin: 0 0 4px 0;
+  font-size: 13px;
+  color: #666;
+}
+
+.tokens-placeholder small {
+  font-size: 11px;
+  color: #999;
+}
+
+.capacity-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #666;
+}
+
+.initial-tokens {
+  opacity: 0.7;
+  border: 1px dashed #ccc;
+  border-radius: 4px;
+  padding: 8px;
+}
+
+.initial-tokens-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #666;
+  font-style: italic;
+}

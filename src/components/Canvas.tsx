@@ -1,5 +1,5 @@
-import React, { useCallback, useState, useRef, useEffect } from 'react';
-import type { Node, Edge, Connection } from 'reactflow';
+import React, { useCallback, useState, useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
+import type { Node, Edge, Connection, DefaultEdgeOptions } from 'reactflow';
 import ReactFlow, {
   addEdge,
   useNodesState,
@@ -8,6 +8,7 @@ import ReactFlow, {
   Controls,
   MiniMap,
   useReactFlow,
+  MarkerType,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import PlaceNode from './nodes/PlaceNode';
@@ -31,20 +32,29 @@ const edgeTypes = {
   arc: ArcEdge,
 };
 
-const defaultEdgeOptions = {
+const defaultEdgeOptions: DefaultEdgeOptions = {
   type: 'arc',
   markerEnd: {
-    type: 'arrowclosed' as const,
-    color: '#000',
+    type: MarkerType.ArrowClosed,
   },
 };
+
+export interface CanvasRef {
+  updateNodeData: (nodeId: string, data: Partial<PlaceData | TransitionData>) => void;
+  updateEdgeData: (edgeId: string, data: Partial<ArcData>) => void;
+  getNodes: () => Node[];
+  getEdges: () => Edge[];
+}
 
 interface CanvasProps {
   onNodeSelect?: (nodeId: string) => void;
   onEdgeSelect?: (edgeId: string) => void;
+  onNodesUpdate?: (nodes: Node[]) => void;
+  onEdgesUpdate?: (edges: Edge[]) => void;
 }
 
-const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
+const Canvas = forwardRef<CanvasRef, CanvasProps>(
+  ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate }, ref) => {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [addMode, setAddMode] = useState<'place' | 'transition' | null>(null);
@@ -59,6 +69,54 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
   const [cursorPosition, setCursorPosition] = useState<{ x: number; y: number } | null>(null);
   const [isHoveringNode, setIsHoveringNode] = useState(false);
   const rafRef = useRef<number | null>(null);
+
+  // Notify parent when nodes or edges change
+  useEffect(() => {
+    onNodesUpdate?.(nodes);
+  }, [nodes, onNodesUpdate]);
+
+  useEffect(() => {
+    onEdgesUpdate?.(edges);
+  }, [edges, onEdgesUpdate]);
+
+  // Sync selection state with parent when ReactFlow selection changes
+  useEffect(() => {
+    const selectedNodes = nodes.filter((n) => n.selected);
+    const selectedEdges = edges.filter((e) => e.selected);
+
+    if (selectedNodes.length === 1 && selectedEdges.length === 0) {
+      // Single node selected
+      onNodeSelect?.(selectedNodes[0].id);
+    } else if (selectedEdges.length === 1 && selectedNodes.length === 0) {
+      // Single edge selected
+      onEdgeSelect?.(selectedEdges[0].id);
+    }
+    // If multiple or none selected, don't update (keep current selection in panel)
+  }, [nodes, edges, onNodeSelect, onEdgeSelect]);
+
+  // Expose methods to parent via ref
+  useImperativeHandle(ref, () => ({
+    updateNodeData: (nodeId: string, data: Partial<PlaceData | TransitionData>) => {
+      setNodes((nds) =>
+        nds.map((node) =>
+          node.id === nodeId
+            ? { ...node, data: { ...node.data, ...data } }
+            : node
+        )
+      );
+    },
+    updateEdgeData: (edgeId: string, data: Partial<ArcData>) => {
+      setEdges((eds) =>
+        eds.map((edge) =>
+          edge.id === edgeId
+            ? { ...edge, data: { ...edge.data, ...data } }
+            : edge
+        )
+      );
+    },
+    getNodes: () => nodes,
+    getEdges: () => edges,
+  }));
 
   // Helper: Increment name for copy/paste (P_a1 -> P_a2, P_a -> P_a1)
   const incrementName = useCallback((name: string): string => {
@@ -89,6 +147,17 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
       const newId = `${node.type}-${Date.now()}-${Math.random()}`;
       idMapping.set(node.id, newId);
 
+      const newData: any = {
+        ...node.data,
+        id: newId,
+        name: incrementName(node.data.name),
+      };
+
+      // For places, clear current tokens but keep initial tokens
+      if (node.type === 'place' && 'tokens' in node.data) {
+        newData.tokens = [];
+      }
+
       return {
         ...node,
         id: newId,
@@ -96,11 +165,7 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
           x: node.position.x + offset,
           y: node.position.y + offset,
         },
-        data: {
-          ...node.data,
-          id: newId,
-          name: incrementName(node.data.name),
-        },
+        data: newData,
         selected: true,
       };
     });
@@ -130,7 +195,12 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
     // Deselect existing nodes and add new ones
     setNodes((nds) => [...nds.map((n) => ({ ...n, selected: false })), ...newNodes]);
     setEdges((eds) => [...eds, ...newEdges]);
-  }, [clipboard, nodes, incrementName, setNodes, setEdges]);
+
+    // Select the first pasted node
+    if (newNodes.length > 0) {
+      onNodeSelect?.(newNodes[0].id);
+    }
+  }, [clipboard, nodes, incrementName, setNodes, setEdges, onNodeSelect]);
 
   // Add a new place node
   const handleAddPlace = useCallback(
@@ -152,6 +222,7 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
           name: getNextPlaceName(),
           type: 'float',
           tokens: [],
+          initialTokens: [],
           isConstant: false,
         },
       };
@@ -204,6 +275,17 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
   // Handle keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignore keyboard events when user is typing in an input field
+      const target = e.target as HTMLElement;
+      if (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+      ) {
+        return;
+      }
+
       // Mode toggles (P, T, C)
       if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey) {
         setAddMode(addMode === 'place' ? null : 'place');
@@ -273,8 +355,8 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
           setSourceNodeId(node.id);
         } else if (sourceNodeId !== node.id) {
           // Second click - try to create arc
-          if (isValidConnection(sourceNodeId, node.id, nodes)) {
-            const priority = getNextPriority(node.id, edges);
+          if (isValidConnection(sourceNodeId, node.id, nodes, edges)) {
+            const priority = getNextPriority(sourceNodeId, node.id, nodes, edges);
             const sourceNode = nodes.find((n) => n.id === sourceNodeId);
             const targetNode = nodes.find((n) => n.id === node.id);
 
@@ -438,6 +520,9 @@ const Canvas: React.FC<CanvasProps> = ({ onNodeSelect, onEdgeSelect }) => {
       </ReactFlow>
     </div>
   );
-};
+  }
+);
+
+Canvas.displayName = 'Canvas';
 
 export default Canvas;

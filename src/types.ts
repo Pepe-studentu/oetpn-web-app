@@ -1,11 +1,32 @@
 import type { Node, Edge } from 'reactflow';
 
+// Car token structure
+export interface CarToken {
+  model: string;
+  number: string;
+  color: string;
+  targets: string[];
+  isBus: boolean;
+  isTaxi: boolean;
+  isPriority: boolean;
+}
+
+// Discriminated union for tokens
+export type Token =
+  | { type: 'integer'; value: number }
+  | { type: 'float'; value: number }
+  | { type: 'string'; value: string }
+  | { type: 'boolean'; value: boolean }
+  | { type: 'car'; value: CarToken }
+  | { type: 'fuzzy'; value: any };
+
 // Place type definition
 export interface PlaceData {
   id: string;
   name: string;
   type: 'integer' | 'float' | 'string' | 'boolean' | 'car' | 'fuzzy';
-  tokens: any[];
+  tokens: Token[];
+  initialTokens: Token[];
   capacity?: number;
   isConstant: boolean;
 }
@@ -33,6 +54,12 @@ export type TransitionNode = Node<TransitionData, 'transition'>;
 
 // React Flow Edge type
 export type ArcEdge = Edge<ArcData>;
+
+// Selection state type
+export interface SelectedElement {
+  type: 'place' | 'transition' | 'arc' | null;
+  id: string | null;
+}
 
 // Counter for auto-generating unique names
 export let placeCounter = 0;
