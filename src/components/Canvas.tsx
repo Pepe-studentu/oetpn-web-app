@@ -52,6 +52,7 @@ export interface CanvasRef {
   canUndo: boolean;
   canRedo: boolean;
   clearHistory: () => void;
+  loadNet: (nodes: Node[], edges: Edge[]) => void;
 }
 
 interface CanvasProps {
@@ -187,7 +188,16 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     canUndo,
     canRedo,
     clearHistory,
-  }), [nodes, edges, setNodesWithHistory, setEdgesWithHistory, undo, redo, canUndo, canRedo, clearHistory]);
+    loadNet: (newNodes: Node[], newEdges: Edge[]) => {
+      // Clear history first
+      clearHistory();
+      // Set nodes and edges
+      setNodes(newNodes);
+      setEdges(newEdges);
+      // Initialize history with loaded state
+      updateHistory({ nodes: newNodes, edges: newEdges });
+    },
+  }), [nodes, edges, setNodesWithHistory, setEdgesWithHistory, undo, redo, canUndo, canRedo, clearHistory, setNodes, setEdges, updateHistory]);
 
   // Helper: Increment name for copy/paste (P_a1 -> P_a2, P_a -> P_a1)
   const incrementName = useCallback((name: string): string => {
