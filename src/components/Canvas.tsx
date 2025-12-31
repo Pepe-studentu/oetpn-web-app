@@ -22,6 +22,7 @@ import {
   syncTransitionCounter,
 } from '../types';
 import { isValidConnection, getNextPriority } from '../utils/connectionUtils';
+import { createDefaultGuard } from '../models/guards';
 import CursorPreview from './CursorPreview';
 import { useHistory } from '../hooks/useHistory';
 import './Canvas.css';
@@ -338,6 +339,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
           isAsync: false,
           tags: [],
           rotation: 0, // Default vertical orientation
+          guards: [createDefaultGuard()], // Initialize with default guard: $1.count > 0 THEN Move(Input1)
         },
       };
 

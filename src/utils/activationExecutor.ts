@@ -1,0 +1,340 @@
+/**
+ * Activation Executor for OETPN Guards
+ *
+ * Executes activation operations when guard conditions are met.
+ * Supports:
+ * - Move: Remove tokens from input, clone to ALL outputs (with FIFO overflow)
+ * - Copy: Copy tokens from input to ALL outputs (without removing)
+ * - Clear: Remove all tokens from ALL outputs
+ * - Add: Add values from inputs, output to first output
+ * - Sub: Subtract values from inputs, output to first output
+ *
+ * FIFO Overflow Semantics:
+ * When Move/Copy operations exceed output capacity, oldest tokens are removed first.
+ * This supports both "push" (queue) and "write" (latest value) use cases.
+ */
+
+import type {
+  Activation,
+  MoveActivation,
+  CopyActivation,
+  ClearActivation,
+  ArithmeticActivation,
+} from '../models/guards';
+import type { Token } from '../types';
+
+/**
+ * Execute a single activation operation
+ *
+ * @param activation - The activation to execute
+ * @param inputs - Input places (mutable - tokens may be removed)
+ * @param outputs - Output places (mutable - tokens will be added)
+ */
+export function executeActivation(
+  activation: Activation,
+  inputs: any[],
+  outputs: any[]
+): void {
+  switch (activation.type) {
+    case 'Move':
+      executeMove(activation as MoveActivation, inputs, outputs);
+      break;
+    case 'Copy':
+      executeCopy(activation as CopyActivation, inputs, outputs);
+      break;
+    case 'Clear':
+      executeClear(outputs);
+      break;
+    case 'Add':
+      executeAdd(activation as ArithmeticActivation, inputs, outputs);
+      break;
+    case 'Sub':
+      executeSub(activation as ArithmeticActivation, inputs, outputs);
+      break;
+    default:
+      throw new Error(`Unknown activation type: ${(activation as any).type}`);
+  }
+}
+
+/**
+ * Move: Remove tokens from input, clone to ALL outputs with FIFO overflow
+ *
+ * IMPORTANT: Move clones tokens to ALL output places (fundamental Petri net behavior).
+ *
+ * Features:
+ * - Selective consumption: count parameter moves only N tokens, rest stay in input
+ * - FIFO overflow: When output exceeds capacity, oldest tokens removed first
+ * - Use cases:
+ *   - Push (cars in queue): Capacity enforced, overflow rejected via FIFO
+ *   - Write (sensor values): Capacity=1 keeps only latest value
+ *
+ * @param activation.count - Optional: move only N tokens (undefined = move all)
+ */
+function executeMove(
+  activation: MoveActivation,
+  inputs: any[],
+  outputs: any[]
+): void {
+  const inputIndex = activation.input.number - 1;
+
+  if (inputIndex < 0 || inputIndex >= inputs.length) {
+    throw new Error(
+      `Invalid input reference: Input${activation.input.number} (have ${inputs.length} inputs)`
+    );
+  }
+
+  const inputPlace = inputs[inputIndex];
+  const count = activation.count ?? inputPlace.tokens.length;
+
+  if (count > inputPlace.tokens.length) {
+    throw new Error(
+      `Cannot move ${count} tokens from ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
+    );
+  }
+
+  // Handle token index if specified
+  let tokensToMove: Token[];
+  if (activation.input.tokenIndex !== undefined) {
+    const tokenIndex = activation.input.tokenIndex;
+    if (tokenIndex < 0 || tokenIndex >= inputPlace.tokens.length) {
+      throw new Error(
+        `Cannot access token [${tokenIndex}] in ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
+      );
+    }
+    tokensToMove = inputPlace.tokens.splice(tokenIndex, 1);
+  } else {
+    // Remove tokens from input (from beginning)
+    tokensToMove = inputPlace.tokens.splice(0, count);
+  }
+
+  // Update count
+  inputPlace.count = inputPlace.tokens.length;
+
+  // IMPORTANT: Clone tokens to ALL output places
+  // This is fundamental Petri net behavior - one transition can write to multiple places
+  outputs.forEach((output) => {
+    const clonedTokens = tokensToMove.map(cloneToken);
+    output.tokens.push(...clonedTokens);
+
+    // FIFO overflow: If capacity exceeded, remove oldest tokens first
+    if (output.capacity !== undefined && output.tokens.length > output.capacity) {
+      const overflow = output.tokens.length - output.capacity;
+      output.tokens.splice(0, overflow); // Remove oldest (from beginning)
+    }
+
+    output.count = output.tokens.length;
+  });
+}
+
+/**
+ * Copy: Copy tokens from input to ALL outputs without removing from input
+ */
+function executeCopy(
+  activation: CopyActivation,
+  inputs: any[],
+  outputs: any[]
+): void {
+  const inputIndex = activation.input.number - 1;
+
+  if (inputIndex < 0 || inputIndex >= inputs.length) {
+    throw new Error(
+      `Invalid input reference: Input${activation.input.number} (have ${inputs.length} inputs)`
+    );
+  }
+
+  const inputPlace = inputs[inputIndex];
+
+  // Handle token index if specified
+  let tokensToCopy: Token[];
+  if (activation.input.tokenIndex !== undefined) {
+    const tokenIndex = activation.input.tokenIndex;
+    if (tokenIndex < 0 || tokenIndex >= inputPlace.tokens.length) {
+      throw new Error(
+        `Cannot access token [${tokenIndex}] in ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
+      );
+    }
+    tokensToCopy = [inputPlace.tokens[tokenIndex]];
+  } else {
+    // Copy all tokens
+    tokensToCopy = inputPlace.tokens;
+  }
+
+  // Clone to ALL outputs (without removing from input)
+  outputs.forEach((output) => {
+    const clonedTokens = tokensToCopy.map(cloneToken);
+    output.tokens.push(...clonedTokens);
+    output.count = output.tokens.length;
+  });
+}
+
+/**
+ * Clear: Remove all tokens from ALL outputs
+ */
+function executeClear(outputs: any[]): void {
+  outputs.forEach((output) => {
+    output.tokens = [];
+    output.count = 0;
+  });
+}
+
+/**
+ * Add: Add values from inputs, output to first output
+ */
+function executeAdd(
+  activation: ArithmeticActivation,
+  inputs: any[],
+  outputs: any[]
+): void {
+  if (activation.inputs.length < 2) {
+    throw new Error('Add operation requires at least 2 inputs');
+  }
+
+  if (outputs.length === 0) {
+    throw new Error('Add operation requires at least one output');
+  }
+
+  let result = 0;
+
+  for (const inputRef of activation.inputs) {
+    const inputIndex = inputRef.number - 1;
+
+    if (inputIndex < 0 || inputIndex >= inputs.length) {
+      throw new Error(
+        `Invalid input reference: Input${inputRef.number} (have ${inputs.length} inputs)`
+      );
+    }
+
+    const place = inputs[inputIndex];
+    const tokenIndex = inputRef.tokenIndex ?? 0;
+
+    if (tokenIndex < 0 || tokenIndex >= place.tokens.length) {
+      throw new Error(
+        `Cannot access token [${tokenIndex}] in ${place.name} (has ${place.tokens.length} tokens)`
+      );
+    }
+
+    const token = place.tokens[tokenIndex];
+    const value = token.value;
+
+    if (typeof value !== 'number') {
+      throw new Error(
+        `Add operation requires numeric tokens, got ${typeof value} in ${place.name}[${tokenIndex}]`
+      );
+    }
+
+    result += value;
+  }
+
+  // Output to first output place
+  const outputPlace = outputs[0];
+
+  // Determine output token type from first input
+  const firstInputIndex = activation.inputs[0].number - 1;
+  const firstPlace = inputs[firstInputIndex];
+  const firstTokenIndex = activation.inputs[0].tokenIndex ?? 0;
+  const firstToken = firstPlace.tokens[firstTokenIndex];
+
+  const resultToken: Token = {
+    type: firstToken.type as 'integer' | 'float',
+    value: result,
+  };
+
+  outputPlace.tokens.push(resultToken);
+  outputPlace.count = outputPlace.tokens.length;
+}
+
+/**
+ * Sub: Subtract values from inputs (sequential), output to first output
+ * First input minus all subsequent inputs
+ */
+function executeSub(
+  activation: ArithmeticActivation,
+  inputs: any[],
+  outputs: any[]
+): void {
+  if (activation.inputs.length < 2) {
+    throw new Error('Sub operation requires at least 2 inputs');
+  }
+
+  if (outputs.length === 0) {
+    throw new Error('Sub operation requires at least one output');
+  }
+
+  // Start with first input value
+  const firstInputRef = activation.inputs[0];
+  const firstInputIndex = firstInputRef.number - 1;
+
+  if (firstInputIndex < 0 || firstInputIndex >= inputs.length) {
+    throw new Error(
+      `Invalid input reference: Input${firstInputRef.number} (have ${inputs.length} inputs)`
+    );
+  }
+
+  const firstPlace = inputs[firstInputIndex];
+  const firstTokenIndex = firstInputRef.tokenIndex ?? 0;
+
+  if (firstTokenIndex < 0 || firstTokenIndex >= firstPlace.tokens.length) {
+    throw new Error(
+      `Cannot access token [${firstTokenIndex}] in ${firstPlace.name} (has ${firstPlace.tokens.length} tokens)`
+    );
+  }
+
+  const firstToken = firstPlace.tokens[firstTokenIndex];
+  let result = firstToken.value;
+
+  if (typeof result !== 'number') {
+    throw new Error(
+      `Sub operation requires numeric tokens, got ${typeof result} in ${firstPlace.name}[${firstTokenIndex}]`
+    );
+  }
+
+  // Subtract remaining inputs
+  for (let i = 1; i < activation.inputs.length; i++) {
+    const inputRef = activation.inputs[i];
+    const inputIndex = inputRef.number - 1;
+
+    if (inputIndex < 0 || inputIndex >= inputs.length) {
+      throw new Error(
+        `Invalid input reference: Input${inputRef.number} (have ${inputs.length} inputs)`
+      );
+    }
+
+    const place = inputs[inputIndex];
+    const tokenIndex = inputRef.tokenIndex ?? 0;
+
+    if (tokenIndex < 0 || tokenIndex >= place.tokens.length) {
+      throw new Error(
+        `Cannot access token [${tokenIndex}] in ${place.name} (has ${place.tokens.length} tokens)`
+      );
+    }
+
+    const token = place.tokens[tokenIndex];
+    const value = token.value;
+
+    if (typeof value !== 'number') {
+      throw new Error(
+        `Sub operation requires numeric tokens, got ${typeof value} in ${place.name}[${tokenIndex}]`
+      );
+    }
+
+    result -= value;
+  }
+
+  // Output to first output place
+  const outputPlace = outputs[0];
+
+  const resultToken: Token = {
+    type: firstToken.type as 'integer' | 'float',
+    value: result,
+  };
+
+  outputPlace.tokens.push(resultToken);
+  outputPlace.count = outputPlace.tokens.length;
+}
+
+/**
+ * Deep clone a token
+ */
+function cloneToken(token: Token): Token {
+  return JSON.parse(JSON.stringify(token));
+}

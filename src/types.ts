@@ -39,6 +39,7 @@ export interface TransitionData {
   isAsync: boolean;
   tags: string[];
   rotation: number; // Rotation in degrees: 0-315 in 45° increments, default 0 (vertical)
+  guards: import('./models/guards').Guard[]; // Guard mappings (condition → activations)
 }
 
 // Arc/Edge type definition

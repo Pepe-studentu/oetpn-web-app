@@ -31,7 +31,7 @@ export interface PetriNetTransition {
   isAsync: boolean;
   tags: string[];
   rotation: number; // Rotation in degrees: 0-315 in 45° increments
-  // TODO: guards: Guard[];
+  guards: import('./guards').Guard[]; // Guard mappings (condition → activations)
 }
 
 /**

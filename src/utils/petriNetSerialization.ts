@@ -47,6 +47,7 @@ export function reactFlowToPetriNet(
         isAsync: data.isAsync,
         tags: data.tags,
         rotation: data.rotation,
+        guards: data.guards || [], // Include guards
       };
     });
 
@@ -111,6 +112,7 @@ export function petriNetToReactFlow(net: PetriNet): {
       isAsync: transition.isAsync,
       tags: transition.tags,
       rotation: transition.rotation,
+      guards: transition.guards || [], // Include guards (AST will be reparsed on demand)
     } as TransitionData,
   }));
 

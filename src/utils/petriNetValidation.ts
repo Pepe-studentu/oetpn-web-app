@@ -1,4 +1,5 @@
 import type { PetriNet } from '../models/petriNet';
+import { validateGuards } from './guardValidation';
 
 export interface ValidationError {
   field: string;
@@ -136,6 +137,15 @@ export function validatePetriNet(net: PetriNet): ValidationError[] {
         message: `Arc ${arc.id} has invalid priority: ${arc.priority} (must be >= 1)`,
       });
     }
+  }
+
+  // Validate guards
+  const guardErrors = validateGuards(net);
+  for (const guardError of guardErrors) {
+    errors.push({
+      field: `transitions.${guardError.transitionId}.guards.${guardError.guardId}.${guardError.field}`,
+      message: guardError.message,
+    });
   }
 
   return errors;
