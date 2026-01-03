@@ -60,7 +60,11 @@ function App() {
     isDraggingRef.current = false;
   }, []);
 
-  const handleNodeSelect = useCallback((nodeId: string) => {
+  const handleNodeSelect = useCallback((nodeId: string | null) => {
+    if (!nodeId) {
+      setSelectedElement({ type: null, id: null });
+      return;
+    }
     const nodes = canvasRef.current?.getNodes();
     const node = nodes?.find(n => n.id === nodeId);
     if (node) {
@@ -68,7 +72,11 @@ function App() {
     }
   }, []);
 
-  const handleEdgeSelect = useCallback((edgeId: string) => {
+  const handleEdgeSelect = useCallback((edgeId: string | null) => {
+    if (!edgeId) {
+      setSelectedElement({ type: null, id: null });
+      return;
+    }
     setSelectedElement({ type: 'arc', id: edgeId });
   }, []);
 

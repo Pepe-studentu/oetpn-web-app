@@ -40,6 +40,7 @@ const defaultEdgeOptions: DefaultEdgeOptions = {
   type: 'arc',
   markerEnd: {
     type: MarkerType.ArrowClosed,
+    color: '#000',
   },
 };
 
@@ -57,8 +58,8 @@ export interface CanvasRef {
 }
 
 interface CanvasProps {
-  onNodeSelect?: (nodeId: string) => void;
-  onEdgeSelect?: (edgeId: string) => void;
+  onNodeSelect?: (nodeId: string | null) => void;
+  onEdgeSelect?: (edgeId: string | null) => void;
   onNodesUpdate?: (nodes: Node[]) => void;
   onEdgesUpdate?: (edges: Edge[]) => void;
 }
@@ -76,8 +77,12 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     clearHistory,
   } = useHistory<{ nodes: Node[]; edges: Edge[] }>({ nodes: [], edges: [] });
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(historyState.nodes);
+  const [nodes, setNodes, onNodesChangeRaw] = useNodesState(historyState.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(historyState.edges);
+
+  // Use React Flow's onNodesChange directly
+  const onNodesChange = onNodesChangeRaw;
+
   const [addMode, setAddMode] = useState<'place' | 'transition' | null>(null);
   const [connectionMode, setConnectionMode] = useState(false);
   const [sourceNodeId, setSourceNodeId] = useState<string | null>(null);
@@ -90,6 +95,9 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
   const [cursorPosition, setCursorPosition] = useState<{ x: number; y: number } | null>(null);
   const [isHoveringNode, setIsHoveringNode] = useState(false);
   const rafRef = useRef<number | null>(null);
+  const dragStartPosition = useRef<{ x: number; y: number } | null>(null);
+  const dragNodeIdRef = useRef<string | null>(null);
+  const shouldSaveDragHistoryRef = useRef(false);
 
   // History-aware setters
   const setNodesWithHistory = useCallback((newNodes: Node[] | ((prev: Node[]) => Node[])) => {
@@ -147,19 +155,23 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     onEdgesUpdate?.(edges);
   }, [edges, onEdgesUpdate]);
 
-  // Sync selection state with parent when ReactFlow selection changes
+  // Sync React Flow's selection to App's selectedElement
   useEffect(() => {
     const selectedNodes = nodes.filter((n) => n.selected);
     const selectedEdges = edges.filter((e) => e.selected);
 
+    // Case 1: Exactly one node selected, no edges
     if (selectedNodes.length === 1 && selectedEdges.length === 0) {
-      // Single node selected
       onNodeSelect?.(selectedNodes[0].id);
-    } else if (selectedEdges.length === 1 && selectedNodes.length === 0) {
-      // Single edge selected
+    }
+    // Case 2: Exactly one edge selected, no nodes
+    else if (selectedEdges.length === 1 && selectedNodes.length === 0) {
       onEdgeSelect?.(selectedEdges[0].id);
     }
-    // If multiple or none selected, don't update (keep current selection in panel)
+    // Case 3: Multiple or zero elements selected - clear RightPanel
+    else {
+      onNodeSelect?.(null);
+    }
   }, [nodes, edges, onNodeSelect, onEdgeSelect]);
 
   // Expose methods to parent via ref
@@ -274,16 +286,22 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         };
       });
 
-    // Deselect existing nodes and add new ones (atomic update - single history entry)
+    // Add new nodes and edges, deselecting all existing nodes
+    // Only pasted nodes should remain selected
     setBothWithHistory(
-      (nds) => [...nds.map((n) => ({ ...n, selected: false })), ...newNodes],
-      (eds) => [...eds, ...newEdges]
+      (nds) => [
+        // Deselect all existing nodes
+        ...nds.map((n) => ({ ...n, selected: false })),
+        // Add pasted nodes (already have selected: true)
+        ...newNodes,
+      ],
+      (eds) => [
+        // Deselect all existing edges
+        ...eds.map((e) => ({ ...e, selected: false })),
+        // Add pasted edges
+        ...newEdges,
+      ]
     );
-
-    // Select the first pasted node
-    if (newNodes.length > 0) {
-      onNodeSelect?.(newNodes[0].id);
-    }
   }, [clipboard, nodes, incrementName, setBothWithHistory, onNodeSelect]);
 
   // Add a new place node
@@ -447,10 +465,8 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
       }
       // Selection operations
       else if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
-        // Ctrl+A - Select all
+        // Ctrl+A - React Flow handles select all
         e.preventDefault();
-        setNodes((nds) => nds.map((n) => ({ ...n, selected: true })));
-        setEdges((eds) => eds.map((edge) => ({ ...edge, selected: true })));
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         // Delete - Remove selected nodes and their connected edges (atomic update - single history entry)
         const selectedNodeIds = nodes.filter((n) => n.selected).map((n) => n.id);
@@ -475,10 +491,11 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [addMode, connectionMode, edges, nodes, setEdges, setNodes, setNodesWithHistory, setBothWithHistory, handleCopy, handlePaste, undo, redo]);
+  }, [addMode, connectionMode, edges, nodes, setNodesWithHistory, setBothWithHistory, handleCopy, handlePaste, undo, redo]);
 
   // Handle canvas pane click
   const handlePaneClick = useCallback((event: React.MouseEvent) => {
+    // React Flow handles deselection automatically
     if (addMode === 'place') {
       handleAddPlace(event);
     } else if (addMode === 'transition') {
@@ -486,7 +503,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     }
   }, [addMode, handleAddPlace, handleAddTransition]);
 
-  // Handle node selection
+  // Handle node click
   const handleNodeClick = useCallback(
     (_e: React.MouseEvent, node: Node) => {
       if (connectionMode) {
@@ -509,6 +526,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
                 priority,
                 sourceType: (sourceNode?.type || 'place') as 'place' | 'transition',
                 targetType: (targetNode?.type || 'place') as 'place' | 'transition',
+                curvature: 0,
               },
               type: 'arc',
             };
@@ -516,23 +534,19 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
             // Stay in connection mode, reset source for next arc
             setSourceNodeId(null);
           }
-          // If invalid, silently do nothing
         }
-      } else {
-        // Normal selection mode - let React Flow handle selection naturally
-        onNodeSelect?.(node.id);
       }
+      // Normal mode: React Flow handles selection automatically
     },
-    [connectionMode, sourceNodeId, nodes, edges, setEdgesWithHistory, onNodeSelect]
+    [connectionMode, sourceNodeId, nodes, edges, setEdgesWithHistory]
   );
 
-  // Handle edge selection
+  // Handle edge click
   const handleEdgeClick = useCallback(
     (_e: React.MouseEvent, edge: Edge) => {
-      // Let React Flow handle selection naturally
-      onEdgeSelect?.(edge.id);
+      // React Flow handles selection automatically
     },
-    [onEdgeSelect]
+    []
   );
 
   // Handle cursor movement for preview
@@ -595,9 +609,48 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     [setEdgesWithHistory, nodes]
   );
 
-  // Handle node drag stop - save to history
-  const handleNodeDragStop = useCallback(() => {
-    updateHistory({ nodes, edges });
+  // Handle node drag start - track initial position
+  const handleNodeDragStart = useCallback(
+    (_event: React.MouseEvent, node: Node) => {
+      dragStartPosition.current = { x: node.position.x, y: node.position.y };
+      dragNodeIdRef.current = node.id;
+      shouldSaveDragHistoryRef.current = false;
+    },
+    []
+  );
+
+  // Handle node drag stop - defer history save to let React Flow finish cleanup
+  const handleNodeDragStop = useCallback(
+    (_event: React.MouseEvent, node: Node) => {
+      if (dragStartPosition.current) {
+        const moved =
+          node.position.x !== dragStartPosition.current.x ||
+          node.position.y !== dragStartPosition.current.y;
+
+        if (moved) {
+          // Mark that we should save history on next effect cycle
+          shouldSaveDragHistoryRef.current = true;
+        }
+
+        dragStartPosition.current = null;
+        dragNodeIdRef.current = null;
+      }
+    },
+    []
+  );
+
+  // Deferred history save for drag operations
+  // This useEffect waits until after React Flow's drag cleanup is complete
+  useEffect(() => {
+    if (shouldSaveDragHistoryRef.current) {
+      // Use setTimeout to defer until React Flow's event loop completes
+      const timeoutId = setTimeout(() => {
+        updateHistory({ nodes, edges });
+        shouldSaveDragHistoryRef.current = false;
+      }, 0);
+
+      return () => clearTimeout(timeoutId);
+    }
   }, [nodes, edges, updateHistory]);
 
   // Get mode indicator text
@@ -652,6 +705,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         onPointerMove={handlePointerMove}
         onNodeMouseEnter={handleNodeMouseEnter}
         onNodeMouseLeave={handleNodeMouseLeave}
+        onNodeDragStart={handleNodeDragStart}
         onNodeDragStop={handleNodeDragStop}
       >
         <Background />
