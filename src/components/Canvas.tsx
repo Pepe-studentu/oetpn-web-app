@@ -38,10 +38,6 @@ const edgeTypes = {
 
 const defaultEdgeOptions: DefaultEdgeOptions = {
   type: 'arc',
-  markerEnd: {
-    type: MarkerType.ArrowClosed,
-    color: '#000',
-  },
 };
 
 export interface CanvasRef {
