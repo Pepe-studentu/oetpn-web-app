@@ -67,6 +67,7 @@ function getExpressionType(node: Expression, inputMap: Map<number, InputPlaceInf
       if (propAccess.object.type === 'PlaceReference') {
         if (property === 'count') return 'number';
         if (property === 'hasCarForMe') return 'boolean';
+        if (property === 'full') return 'boolean';
       }
 
       // Token-level properties (on Car objects)
@@ -178,8 +179,8 @@ export function validateConditionTopology(
 
         // Place-level properties
         if (propAccess.object.type === 'PlaceReference') {
-          // .count is valid for all places
-          if (property === 'count') {
+          // .count and .full are valid for all places
+          if (property === 'count' || property === 'full') {
             // Valid
           } else if (property === 'hasCarForMe') {
             // Only valid for Car places
@@ -190,7 +191,7 @@ export function validateConditionTopology(
             }
           } else {
             errors.push({
-              message: `$${inputNumber}.${property} - Unknown place-level property '${property}'. Valid: 'count', 'hasCarForMe' (for Car places).`,
+              message: `$${inputNumber}.${property} - Unknown place-level property '${property}'. Valid: 'count', 'full', 'hasCarForMe' (for Car places).`,
             });
           }
         }
@@ -457,13 +458,13 @@ export function getAvailableReferences(inputPlaces: InputPlaceInfo[]): string[] 
 
     // Add available properties based on type
     if (info.placeType === 'car') {
-      refs.push(`  • $${info.number}.count, $${info.number}.hasCarForMe`);
+      refs.push(`  • $${info.number}.count, $${info.number}.full, $${info.number}.hasCarForMe`);
       refs.push(`  • $${info.number}[i].model, .number, .color, .isBus, .isTaxi, .isPriority, .targets`);
     } else if (info.placeType === 'fuzzy') {
-      refs.push(`  • $${info.number}.count`);
+      refs.push(`  • $${info.number}.count, $${info.number}.full`);
       refs.push(`  • $${info.number}[i].value`);
     } else {
-      refs.push(`  • $${info.number}.count`);
+      refs.push(`  • $${info.number}.count, $${info.number}.full`);
       refs.push(`  • $${info.number}[i] - the token value`);
     }
   });

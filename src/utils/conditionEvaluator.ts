@@ -155,6 +155,13 @@ function evaluatePlaceProperty(
     case 'hasCarForMe':
       return evaluateHasCarForMe(place, context.transition);
 
+    case 'full':
+      // Check if place is at capacity
+      if (place.capacity === undefined) {
+        return false; // No capacity means never full
+      }
+      return place.count >= place.capacity;
+
     default:
       throw new Error(`Unknown place property: ${property}`);
   }

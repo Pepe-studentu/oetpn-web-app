@@ -12,11 +12,14 @@ interface ArcPropertiesProps {
 const ArcProperties: React.FC<ArcPropertiesProps> = ({ edge, nodes, onUpdate }) => {
   // Local state for priority input (only saved on blur)
   const [localPriority, setLocalPriority] = useState(String(edge.data?.priority || 1));
+  // Local state for curvature slider
+  const [localCurvature, setLocalCurvature] = useState(edge.data?.curvature || 0);
 
   // Sync local state when edge changes (e.g., from undo/redo)
   useEffect(() => {
     setLocalPriority(String(edge.data?.priority || 1));
-  }, [edge.data?.priority]);
+    setLocalCurvature(edge.data?.curvature || 0);
+  }, [edge.data?.priority, edge.data?.curvature]);
 
   const handlePriorityBlur = () => {
     const newPriority = parseInt(localPriority) || 1;
@@ -63,6 +66,40 @@ const ArcProperties: React.FC<ArcPropertiesProps> = ({ edge, nodes, onUpdate }) 
           onChange={(e) => setLocalPriority(e.target.value)}
           onBlur={handlePriorityBlur}
         />
+      </div>
+
+      {/* Curvature Slider */}
+      <div className="property-field">
+        <label>Curvature:</label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <input
+            type="range"
+            min="-200"
+            max="200"
+            value={localCurvature}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              setLocalCurvature(val);
+              onUpdate(edge.id, { curvature: val });
+            }}
+            style={{ flex: 1 }}
+          />
+          <input
+            type="number"
+            min="-200"
+            max="200"
+            value={localCurvature}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              setLocalCurvature(val);
+              onUpdate(edge.id, { curvature: val });
+            }}
+            style={{ width: '60px' }}
+          />
+        </div>
+        <small style={{ color: '#666', fontSize: '0.85em' }}>
+          Adjust curve bend (0 = straight, negative/positive = curve direction)
+        </small>
       </div>
     </div>
   );

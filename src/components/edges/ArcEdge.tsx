@@ -1,8 +1,28 @@
 import { memo } from 'react';
 import type { EdgeProps } from 'reactflow';
-import { BaseEdge, EdgeLabelRenderer, getStraightPath } from 'reactflow';
+import { BaseEdge, EdgeLabelRenderer } from 'reactflow';
 import type { ArcData } from '../../types';
 import './ArcEdge.css';
+
+/**
+ * Calculate a point on a quadratic Bezier curve
+ * P(t) = (1-t)² * P0 + 2(1-t)t * P1 + t² * P2
+ * where P0 = source, P1 = control, P2 = target, t ∈ [0,1]
+ */
+function getPointOnQuadraticBezier(
+  sourceX: number,
+  sourceY: number,
+  controlX: number,
+  controlY: number,
+  targetX: number,
+  targetY: number,
+  t: number
+): { x: number; y: number } {
+  const t1 = 1 - t;
+  const x = t1 * t1 * sourceX + 2 * t1 * t * controlX + t * t * targetX;
+  const y = t1 * t1 * sourceY + 2 * t1 * t * controlY + t * t * targetY;
+  return { x, y };
+}
 
 const ArcEdge = memo(
   ({
@@ -35,19 +55,45 @@ const ArcEdge = memo(
     const adjustedTargetX = targetX - unitX * targetOffset;
     const adjustedTargetY = targetY - unitY * targetOffset;
 
-    // Get the path using React Flow's utility with adjusted coordinates
-    const [edgePath] = getStraightPath({
-      sourceX: adjustedSourceX,
-      sourceY: adjustedSourceY,
-      targetX: adjustedTargetX,
-      targetY: adjustedTargetY,
-    });
+    // Get curvature offset (default 0 for straight line)
+    const curvature = data?.curvature || 0;
 
-    // Calculate priority badge position (50px from target along adjusted line)
+    // Calculate midpoint between adjusted source and target
+    const midX = (adjustedSourceX + adjustedTargetX) / 2;
+    const midY = (adjustedSourceY + adjustedTargetY) / 2;
+
+    // Calculate perpendicular vector (rotate direction by 90°)
+    // perpendicular = (-dy, dx) normalized
+    const perpX = -unitY;
+    const perpY = unitX;
+
+    // Control point = midpoint + perpendicular * curvature
+    const controlX = midX + perpX * curvature;
+    const controlY = midY + perpY * curvature;
+
+    // Generate quadratic Bezier path
+    const edgePath = `M ${adjustedSourceX},${adjustedSourceY} Q ${controlX},${controlY} ${adjustedTargetX},${adjustedTargetY}`;
+
+    const badgeOffset = 30; 
     const adjustedLength = length - sourceOffset - targetOffset;
+
+    // Calculate t: how far along the curve (0 to 1) the badge should be.
+    // We ensure t is at least 0 in case the line is very short.
+    const t = adjustedLength > 0 ? Math.max(0, 1 - (badgeOffset / adjustedLength)) : 0.5;
     const shouldShowBadge = adjustedLength >= 60;
-    const badgeX = shouldShowBadge ? adjustedTargetX - unitX * 50 : 0;
-    const badgeY = shouldShowBadge ? adjustedTargetY - unitY * 50 : 0;
+    const badgePos = shouldShowBadge
+      ? getPointOnQuadraticBezier(
+          adjustedSourceX,
+          adjustedSourceY,
+          controlX, 
+          controlY,
+          adjustedTargetX,
+          adjustedTargetY,
+          t
+        )
+      : { x: 0, y: 0 };
+    const badgeX = badgePos.x;
+    const badgeY = badgePos.y;
 
     const priority = data?.priority || 1;
 

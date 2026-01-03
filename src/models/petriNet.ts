@@ -42,6 +42,7 @@ export interface PetriNetArc {
   from: string; // Place or Transition ID
   to: string; // Place or Transition ID
   priority: number;
+  curvature?: number; // Optional for backwards compatibility
 }
 
 /**

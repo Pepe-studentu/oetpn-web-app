@@ -59,6 +59,7 @@ export function reactFlowToPetriNet(
       from: edge.source,
       to: edge.target,
       priority: data.priority,
+      curvature: data.curvature,
     };
   });
 
@@ -136,6 +137,7 @@ export function petriNetToReactFlow(net: PetriNet): {
         priority: arc.priority,
         sourceType,
         targetType,
+        curvature: arc.curvature ?? 0, // Default to 0 for backwards compatibility
       } as ArcData,
     };
   });

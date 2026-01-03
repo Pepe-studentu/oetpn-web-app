@@ -248,6 +248,9 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
                 <code>.count</code> - Number of tokens (e.g., <code>$1.count &gt; 0</code>)
               </li>
               <li>
+                <code>.full</code> - Place at capacity (e.g., <code>$1.full</code> or <code>!$2.full</code>)
+              </li>
+              <li>
                 <code>.hasCarForMe</code> - Car routing (e.g., <code>$1.hasCarForMe</code>)
               </li>
             </ul>

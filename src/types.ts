@@ -48,6 +48,7 @@ export interface ArcData {
   priority: number;
   sourceType: 'place' | 'transition';
   targetType: 'place' | 'transition';
+  curvature: number; // Offset for control point along perpendicular (-200 to 200, default 0)
 }
 
 // React Flow Node types

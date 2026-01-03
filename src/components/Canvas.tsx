@@ -585,6 +585,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
               priority: 1,
               sourceType: (sourceNode?.type || 'place') as 'place' | 'transition',
               targetType: (targetNode?.type || 'place') as 'place' | 'transition',
+              curvature: 0,
             },
           },
           eds
@@ -644,6 +645,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         panOnDrag={isNormalMode}
         panOnScroll={true}
         zoomOnScroll={true}
+        zoomOnDoubleClick={false}
         onPaneClick={handlePaneClick}
         onNodeClick={handleNodeClick}
         onEdgeClick={handleEdgeClick}
