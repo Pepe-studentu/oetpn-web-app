@@ -44,7 +44,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
       case 'transition': {
         const transitionNode = nodes.find(n => n.id === selectedElement.id) as Node<TransitionData>;
         return transitionNode ? (
-          <TransitionProperties node={transitionNode} onUpdate={onUpdateNode} />
+          <TransitionProperties node={transitionNode} onUpdate={onUpdateNode} edges={edges} nodes={nodes} />
         ) : null;
       }
 

@@ -1,14 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import type { Node } from 'reactflow';
-import type { TransitionData } from '../../types';
+import React, { useState, useEffect, useMemo } from 'react';
+import type { Node, Edge } from 'reactflow';
+import type { TransitionData, PlaceData } from '../../types';
+import GuardsList from './GuardsList';
+import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import './TransitionProperties.css';
 
 interface TransitionPropertiesProps {
   node: Node<TransitionData>;
   onUpdate: (nodeId: string, data: Partial<TransitionData>) => void;
+  edges: Edge[];
+  nodes: Node[];
 }
 
-const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpdate }) => {
+const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpdate, edges, nodes }) => {
   const [newTag, setNewTag] = useState('');
   // Local state for text/number inputs (only saved on blur)
   const [localName, setLocalName] = useState(node.data.name);
@@ -53,6 +57,44 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
       handleAddTag();
     }
   };
+
+  // Memoize input/output counts to avoid recalculation on every render
+  const inputCount = useMemo(() =>
+    edges.filter((e) => e.target === node.id).length,
+    [node.id, edges]
+  );
+
+  const outputCount = useMemo(() =>
+    edges.filter((e) => e.source === node.id).length,
+    [node.id, edges]
+  );
+
+  // Memoize input places calculation to avoid recalculation on every render
+  const inputPlaces = useMemo(() => {
+    console.log('[TransitionProperties] inputPlaces recalculated for:', node.id);
+    // Find all input arcs (edges pointing to this transition)
+    const inputArcs = edges
+      .filter((e) => e.target === node.id)
+      .sort((a, b) => (a.data?.priority || 0) - (b.data?.priority || 0)); // Sort by priority
+
+    console.log('[TransitionProperties] inputArcs:', inputArcs);
+
+    const result = inputArcs.map((arc, index) => {
+      const placeNode = nodes.find((n) => n.id === arc.source) as Node<PlaceData> | undefined;
+
+      console.log('[TransitionProperties] Arc', index, ':', arc.source, placeNode?.data.name, placeNode?.data.type);
+
+      return {
+        number: index + 1, // 1-based input numbering
+        placeId: arc.source,
+        placeName: placeNode?.data.name || 'Unknown',
+        placeType: placeNode?.data.type || 'integer',
+      };
+    });
+
+    console.log('[TransitionProperties] Final inputPlaces:', result);
+    return result;
+  }, [node.id, edges, nodes]);
 
   return (
     <div className="property-section">
@@ -117,6 +159,19 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
           />
           <button onClick={handleAddTag}>Add</button>
         </div>
+      </div>
+
+      {/* Guards */}
+      <div className="property-field">
+        <label>Guards:</label>
+        <GuardsList
+          guards={node.data.guards || []}
+          onChange={(guards) => handleChange('guards', guards)}
+          inputCount={inputCount}
+          outputCount={outputCount}
+          transitionId={node.id}
+          inputPlaces={inputPlaces}
+        />
       </div>
     </div>
   );

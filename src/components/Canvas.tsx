@@ -452,10 +452,15 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         setNodes((nds) => nds.map((n) => ({ ...n, selected: true })));
         setEdges((eds) => eds.map((edge) => ({ ...edge, selected: true })));
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        // Delete - Remove selected nodes and edges (atomic update - single history entry)
+        // Delete - Remove selected nodes and their connected edges (atomic update - single history entry)
+        const selectedNodeIds = nodes.filter((n) => n.selected).map((n) => n.id);
         setBothWithHistory(
           (nds) => nds.filter((n) => !n.selected),
-          (eds) => eds.filter((edge) => !edge.selected)
+          (eds) => eds.filter((edge) =>
+            !edge.selected &&
+            !selectedNodeIds.includes(edge.source) &&
+            !selectedNodeIds.includes(edge.target)
+          )
         );
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
         // Ctrl+C - Copy

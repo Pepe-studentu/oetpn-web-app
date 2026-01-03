@@ -1,0 +1,145 @@
+.guards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  border: 2px dashed #dee2e6;
+  border-radius: 4px;
+  background-color: #f8f9fa;
+}
+
+.empty-state p {
+  margin: 0;
+  color: #6c757d;
+  font-size: 14px;
+}
+
+.guards-items {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guard-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  background-color: white;
+}
+
+.guard-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.guard-description {
+  font-size: 13px;
+  color: #333;
+  font-weight: 500;
+  font-style: italic;
+}
+
+.guard-condition,
+.guard-activations {
+  font-size: 13px;
+  color: #555;
+}
+
+.guard-condition strong,
+.guard-activations strong {
+  font-weight: 600;
+  color: #333;
+}
+
+.guard-condition code {
+  background-color: #e9ecef;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 12px;
+  color: #d63384;
+}
+
+.guard-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.action-btn {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 0.2s;
+}
+
+.edit-btn {
+  background-color: #007bff;
+  color: white;
+}
+
+.edit-btn:hover {
+  background-color: #0056b3;
+}
+
+.delete-btn {
+  background-color: #dc3545;
+  color: white;
+}
+
+.delete-btn:hover:not(:disabled) {
+  background-color: #c82333;
+}
+
+.delete-btn:disabled {
+  background-color: #e4e6e8;
+  color: #adb5bd;
+  cursor: not-allowed;
+}
+
+.move-btn {
+  background-color: #6c757d;
+  color: white;
+  width: 32px;
+  padding: 6px;
+}
+
+.move-btn:hover:not(:disabled) {
+  background-color: #5a6268;
+}
+
+.move-btn:disabled {
+  background-color: #e4e6e8;
+  color: #adb5bd;
+  cursor: not-allowed;
+}
+
+.add-guard-btn {
+  padding: 10px 16px;
+  background-color: #28a745;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  align-self: flex-start;
+}
+
+.add-guard-btn:hover {
+  background-color: #218838;
+}
