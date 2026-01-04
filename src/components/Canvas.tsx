@@ -42,6 +42,7 @@ const defaultEdgeOptions: DefaultEdgeOptions = {
 export interface CanvasRef {
   updateNodeData: (nodeId: string, data: Partial<PlaceData | TransitionData>) => void;
   updateEdgeData: (edgeId: string, data: Partial<ArcData>) => void;
+  updateAllPlaces: (places: PlaceData[]) => void; // Batch update for simulation
   getNodes: () => Node[];
   getEdges: () => Edge[];
   undo: () => void;
@@ -173,11 +174,18 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
   useImperativeHandle(ref, () => ({
     updateNodeData: (nodeId: string, data: Partial<PlaceData | TransitionData>) => {
       setNodesWithHistory((nds) =>
-        nds.map((node) =>
-          node.id === nodeId
-            ? { ...node, data: { ...node.data, ...data } }
-            : node
-        )
+        nds.map((node) => {
+          if (node.id !== nodeId) return node;
+          
+          const newData = { ...node.data, ...data };
+          
+          // Sync count with tokens.length for place nodes
+          if (node.type === 'place' && 'tokens' in newData) {
+            (newData as PlaceData).count = (newData as PlaceData).tokens.length;
+          }
+          
+          return { ...node, data: newData };
+        })
       );
     },
     updateEdgeData: (edgeId: string, data: Partial<ArcData>) => {
@@ -187,6 +195,25 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
             ? { ...edge, data: { ...edge.data, ...data } }
             : edge
         )
+      );
+    },
+    // Batch update all places at once (single history entry) - for simulation
+    updateAllPlaces: (places: PlaceData[]) => {
+      setNodesWithHistory((nds) =>
+        nds.map((node) => {
+          if (node.type !== 'place') return node;
+          
+          const newPlaceData = places.find((p) => p.id === node.id);
+          if (!newPlaceData) return node;
+          
+          // Ensure count is synced with tokens
+          const data = {
+            ...newPlaceData,
+            count: newPlaceData.tokens.length,
+          };
+          
+          return { ...node, data };
+        })
       );
     },
     getNodes: () => nodes,
@@ -321,6 +348,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
           tokens: [],
           initialTokens: [],
           isConstant: false,
+          count: 0,
         },
       };
 
@@ -518,6 +546,8 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
               target: node.id,
               data: {
                 id: `arc-${Date.now()}`,
+                source: sourceNodeId,
+                target: node.id,
                 priority,
                 sourceType: (sourceNode?.type || 'place') as 'place' | 'transition',
                 targetType: (targetNode?.type || 'place') as 'place' | 'transition',
@@ -665,9 +695,11 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     return '⚪ Normal Mode';
   };
 
-  // Determine if nodes should be draggable (only in normal mode)
-  const isNormalMode = !addMode && !connectionMode;
-  const containerClass = `canvas-container ${isNormalMode ? 'normal-mode' : ''}`;
+  // Separate dragging from selection based on current mode
+  const isEditMode = !addMode && !connectionMode;
+  const canDrag = isEditMode;
+  const canSelect = !addMode && !connectionMode;
+  const containerClass = `canvas-container ${isEditMode ? 'normal-mode' : ''}`;
 
   return (
     <div className={containerClass} ref={canvasRef}>
@@ -684,13 +716,13 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         nodeOrigin={[0.5, 0.5]}
         snapGrid={[20, 20]}
         snapToGrid
-        nodesDraggable={isNormalMode}
+        nodesDraggable={canDrag}
         nodesConnectable={false}
-        elementsSelectable={isNormalMode}
-        selectionOnDrag={isNormalMode}
+        elementsSelectable={canSelect}
+        selectionOnDrag={canSelect}
         selectionKeyCode="Shift"
         multiSelectionKeyCode="Shift"
-        panOnDrag={isNormalMode}
+        panOnDrag={canSelect}
         panOnScroll={true}
         zoomOnScroll={true}
         zoomOnDoubleClick={false}

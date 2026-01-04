@@ -27,44 +27,46 @@ import type {
 // Token Types
 // ============================================================================
 
-enum TokenType {
+const TokenType = {
   // Literals
-  NUMBER = 'NUMBER',
-  STRING = 'STRING',
-  TRUE = 'TRUE',
-  FALSE = 'FALSE',
+  NUMBER: 'NUMBER',
+  STRING: 'STRING',
+  TRUE: 'TRUE',
+  FALSE: 'FALSE',
 
   // Identifiers
-  PLACE_REF = 'PLACE_REF', // $1, $2, $3
-  IDENTIFIER = 'IDENTIFIER', // count, model, isBus
+  PLACE_REF: 'PLACE_REF', // $1, $2, $3
+  IDENTIFIER: 'IDENTIFIER', // count, model, isBus
 
   // Operators
-  PLUS = 'PLUS',
-  MINUS = 'MINUS',
-  MULTIPLY = 'MULTIPLY',
-  DIVIDE = 'DIVIDE',
-  MODULO = 'MODULO',
+  PLUS: 'PLUS',
+  MINUS: 'MINUS',
+  MULTIPLY: 'MULTIPLY',
+  DIVIDE: 'DIVIDE',
+  MODULO: 'MODULO',
 
-  GT = 'GT',
-  LT = 'LT',
-  GTE = 'GTE',
-  LTE = 'LTE',
-  EQ = 'EQ',
-  NEQ = 'NEQ',
+  GT: 'GT',
+  LT: 'LT',
+  GTE: 'GTE',
+  LTE: 'LTE',
+  EQ: 'EQ',
+  NEQ: 'NEQ',
 
-  AND = 'AND',
-  OR = 'OR',
-  NOT = 'NOT',
+  AND: 'AND',
+  OR: 'OR',
+  NOT: 'NOT',
 
   // Delimiters
-  LPAREN = 'LPAREN',
-  RPAREN = 'RPAREN',
-  LBRACKET = 'LBRACKET',
-  RBRACKET = 'RBRACKET',
-  DOT = 'DOT',
+  LPAREN: 'LPAREN',
+  RPAREN: 'RPAREN',
+  LBRACKET: 'LBRACKET',
+  RBRACKET: 'RBRACKET',
+  DOT: 'DOT',
 
-  EOF = 'EOF',
-}
+  EOF: 'EOF',
+} as const;
+
+type TokenType = (typeof TokenType)[keyof typeof TokenType];
 
 interface Token {
   type: TokenType;
@@ -128,28 +130,22 @@ class Lexer {
       if (this.current === '\\') {
         this.advance();
         if (this.current === null) break;
-        // Handle escape sequences
-        switch (this.current) {
-          case 'n':
-            str += '\n';
-            break;
-          case 't':
-            str += '\t';
-            break;
-          case 'r':
-            str += '\r';
-            break;
-          case '\\':
-            str += '\\';
-            break;
-          case '"':
-            str += '"';
-            break;
-          case "'":
-            str += "'";
-            break;
-          default:
-            str += this.current;
+        // Handle escape sequences - char can be any character after backslash
+        const char: string | null = this.current;
+        if (char === 'n') {
+          str += '\n';
+        } else if (char === 't') {
+          str += '\t';
+        } else if (char === 'r') {
+          str += '\r';
+        } else if (char === '\\') {
+          str += '\\';
+        } else if (char === '"') {
+          str += '"';
+        } else if (char === "'") {
+          str += "'";
+        } else if (char) {
+          str += char;
         }
       } else {
         str += this.current;

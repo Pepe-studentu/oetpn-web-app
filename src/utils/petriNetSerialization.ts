@@ -98,6 +98,7 @@ export function petriNetToReactFlow(net: PetriNet): {
       initialTokens: place.initialTokens,
       capacity: place.capacity,
       isConstant: place.isConstant,
+      count: place.tokens.length, // Ensure count is synced with tokens
     } as PlaceData,
   }));
 

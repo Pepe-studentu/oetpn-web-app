@@ -9,6 +9,7 @@ import BottomPanel from './components/panels/BottomPanel';
 import type { SelectedElement, PlaceData, TransitionData, ArcData, Token } from './types';
 import { useBroadcastChannel } from './hooks/useBroadcastChannel';
 import type { NetworkMessage } from './hooks/useBroadcastChannel';
+import { useSimulator } from './hooks/useSimulator';
 import {
   reactFlowToPetriNet,
   petriNetToReactFlow,
@@ -90,6 +91,15 @@ function App() {
 
   // Sync nodes and edges from Canvas
   const handleNodesUpdate = useCallback((newNodes: Node[]) => {
+    console.log(
+      '[App] handleNodesUpdate called with nodes:',
+      newNodes
+        .filter((n) => n.type === 'place')
+        .map((n) => {
+          const data = n.data as PlaceData;
+          return { id: n.id, name: data.name, tokens: data.count };
+        })
+    );
     setNodes(newNodes);
     setHasUnsavedChanges(true);
     // Update history status
@@ -172,6 +182,18 @@ function App() {
     myNetId: netId,
     onMessageReceived: handleNetworkMessage,
   });
+
+  // Setup Simulator with callbacks to Canvas
+  const simulatorCallbacks = {
+    getNodes: () => canvasRef.current?.getNodes() ?? [],
+    getEdges: () => canvasRef.current?.getEdges() ?? [],
+    updateAllPlaces: (places: PlaceData[]) => canvasRef.current?.updateAllPlaces(places),
+  };
+  const simulator = useSimulator(
+    simulatorCallbacks,
+    netId,
+    sendMessage
+  );
 
   // Save handler
   const handleSave = useCallback(async () => {
@@ -394,6 +416,9 @@ function App() {
               onNetIdChange={handleNetIdChange}
               onNetNameChange={handleNetNameChange}
               isConnected={isConnected}
+              simulationState={simulator.simulationState}
+              onSimulationStep={simulator.step}
+              onSimulationReset={simulator.reset}
             />
           </div>
         )}
@@ -435,7 +460,10 @@ function App() {
 
         {/* Bottom Panel */}
         <div className="bottom-panel-container">
-          <BottomPanel />
+          <BottomPanel
+            logs={simulator.logs}
+            currentTick={simulator.simulationState.currentTick}
+          />
         </div>
       </div>
     </ReactFlowProvider>

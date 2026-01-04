@@ -90,6 +90,9 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
 
   // Ref to the ActivationBuilder to trigger save
   const activationBuilderRef = useRef<{ triggerSave: () => boolean }>(null);
+  
+  // Ref to the builder container for scrolling
+  const builderContainerRef = useRef<HTMLDivElement>(null);
 
   // Expose method to parent to save any open activation
   useImperativeHandle(ref, () => ({
@@ -130,6 +133,13 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
       }
     }
   }, [activations, inputPlaces, onValidationChange]);
+
+  // Scroll builder into view when it appears
+  useEffect(() => {
+    if ((showAddBuilder || editingIndex !== null) && builderContainerRef.current) {
+      builderContainerRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [showAddBuilder, editingIndex]);
 
   const handleEdit = (index: number) => {
     setEditingIndex(index);
@@ -201,15 +211,17 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
         {activations.map((activation, index) => (
           <div key={activation.id} className="activation-item">
             {editingIndex === index ? (
-              <ActivationBuilder
-                ref={editingIndex !== null ? activationBuilderRef : null}
-                activation={activation}
-                onSave={handleSaveEdit}
-                onCancel={handleCancelEdit}
-                inputCount={inputCount}
-                outputCount={outputCount}
-                inputPlaces={inputPlaces}
-              />
+              <div ref={builderContainerRef}>
+                <ActivationBuilder
+                  ref={editingIndex !== null ? activationBuilderRef : null}
+                  activation={activation}
+                  onSave={handleSaveEdit}
+                  onCancel={handleCancelEdit}
+                  inputCount={inputCount}
+                  outputCount={outputCount}
+                  inputPlaces={inputPlaces}
+                />
+              </div>
             ) : (
               <>
                 <div className="activation-display">
@@ -258,7 +270,7 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
       </div>
 
       {showAddBuilder && (
-        <div className="add-activation-builder">
+        <div className="add-activation-builder" ref={builderContainerRef}>
           <ActivationBuilder
             ref={showAddBuilder ? activationBuilderRef : null}
             activation={null}

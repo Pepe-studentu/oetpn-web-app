@@ -8,7 +8,8 @@
  * - Arithmetic operations have sufficient inputs
  */
 
-import type { Guard, Activation, PetriNet } from '../models/guards';
+import type { Guard, Activation } from '../models/guards';
+import type { PetriNet } from '../models/petriNet';
 
 export interface GuardValidationError {
   transitionId: string;
@@ -30,9 +31,9 @@ export function validateGuards(net: PetriNet): GuardValidationError[] {
   for (const transition of net.transitions) {
     // Find input and output arcs for this transition
     const inputArcs = net.arcs
-      .filter((arc) => arc.to === transition.id)
-      .sort((a, b) => a.priority - b.priority);
-    const outputArcs = net.arcs.filter((arc) => arc.from === transition.id);
+      .filter((arc): boolean => arc.to === transition.id)
+      .sort((a, b): number => a.priority - b.priority);
+    const outputArcs = net.arcs.filter((arc): boolean => arc.from === transition.id);
 
     // Validate each guard
     for (const guard of transition.guards || []) {

@@ -172,7 +172,7 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     // Allow Ctrl+Enter to blur (trigger parse)
     if (e.ctrlKey && e.key === 'Enter') {
-      e.currentTarget.blur();
+      (e.currentTarget as HTMLTextAreaElement).blur();
     }
   };
 

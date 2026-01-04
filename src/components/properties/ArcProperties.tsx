@@ -28,6 +28,12 @@ const ArcProperties: React.FC<ArcPropertiesProps> = ({ edge, nodes, onUpdate }) 
     }
   };
 
+  const handleCurvatureRelease = () => {
+    if (localCurvature !== edge.data?.curvature) {
+      onUpdate(edge.id, { curvature: localCurvature });
+    }
+  };
+
   // Find source and target node names
   const sourceNode = nodes.find(n => n.id === edge.source);
   const targetNode = nodes.find(n => n.id === edge.target);
@@ -80,8 +86,9 @@ const ArcProperties: React.FC<ArcPropertiesProps> = ({ edge, nodes, onUpdate }) 
             onChange={(e) => {
               const val = Number(e.target.value);
               setLocalCurvature(val);
-              onUpdate(edge.id, { curvature: val });
             }}
+            onMouseUp={handleCurvatureRelease}
+            onTouchEnd={handleCurvatureRelease}
             style={{ flex: 1 }}
           />
           <input
@@ -92,8 +99,8 @@ const ArcProperties: React.FC<ArcPropertiesProps> = ({ edge, nodes, onUpdate }) 
             onChange={(e) => {
               const val = Number(e.target.value);
               setLocalCurvature(val);
-              onUpdate(edge.id, { curvature: val });
             }}
+            onBlur={handleCurvatureRelease}
             style={{ width: '60px' }}
           />
         </div>

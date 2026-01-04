@@ -10,6 +10,7 @@
  */
 
 import type {
+  ASTNode,
   Expression,
   NumberLiteral,
   StringLiteral,
@@ -101,14 +102,20 @@ function evaluatePlaceReference(
 /**
  * Evaluate token access ($1[0], $2[5])
  * Returns the token's value for direct use in arithmetic/comparisons
+ * 
+ * If token doesn't exist, returns a special sentinel value that makes
+ * any comparison return false, allowing the condition to fail gracefully
+ * instead of throwing an error.
  */
 function evaluateTokenAccess(node: TokenAccess, context: EvaluationContext): any {
   const place = evaluatePlaceReference(node.place, context);
 
   if (node.index < 0 || node.index >= place.tokens.length) {
-    throw new Error(
-      `Cannot access token [${node.index}] in place ${place.name} (has ${place.count} tokens)`
+    console.warn(
+      `[ConditionEvaluator] Warning: Trying to access inexistent token [${node.index}] in place "${place.name}" (has ${place.count} token${place.count === 1 ? '' : 's'}). Condition will return false.`
     );
+    // Return a sentinel object that will make comparisons return false
+    return { __nonExistentToken: true };
   }
 
   const token = place.tokens[node.index];
@@ -137,7 +144,7 @@ function evaluatePropertyAccess(
     return evaluateTokenProperty(object, node.property);
   }
 
-  throw new Error(`Invalid property access on ${node.object.type}`);
+  throw new Error(`Invalid property access on ${(node.object as ASTNode).type}`);
 }
 
 /**
@@ -169,8 +176,18 @@ function evaluatePlaceProperty(
 
 /**
  * Evaluate token properties (.model, .isBus, etc. for Car tokens)
+ * 
+ * Returns false if the token value is a sentinel (non-existent token).
  */
 function evaluateTokenProperty(tokenValue: any, property: string): any {
+  // Check for sentinel value (non-existent token)
+  if (typeof tokenValue === 'object' && tokenValue !== null && tokenValue.__nonExistentToken) {
+    console.warn(
+      `[ConditionEvaluator] Warning: Trying to access property "${property}" on inexistent token. Condition will return false.`
+    );
+    return false;
+  }
+
   // tokenValue is now the unwrapped value from the token
   // For Car tokens: {model, number, color, isBus, ...}
   // For primitive tokens: the primitive value (number, string, boolean)
@@ -251,6 +268,9 @@ function evaluateHasCarForMe(place: any, transition: any): boolean {
 
 /**
  * Evaluate binary operations (+, -, *, /, %, >, <, ==, !=, &&, ||)
+ * 
+ * Handles sentinel values for non-existent tokens by making any operation
+ * with them return false (for comparisons) or treating them as falsy.
  */
 function evaluateBinaryOperation(
   node: BinaryOperation,
@@ -259,44 +279,68 @@ function evaluateBinaryOperation(
   const left = evaluate(node.left, context);
   const right = evaluate(node.right, context);
 
-  switch (node.operator) {
-    // Arithmetic
-    case '+':
-      return left + right;
-    case '-':
-      return left - right;
-    case '*':
-      return left * right;
-    case '/':
-      if (right === 0) {
-        throw new Error('Division by zero');
-      }
-      return left / right;
-    case '%':
-      if (right === 0) {
-        throw new Error('Modulo by zero');
-      }
-      return left % right;
+  // Check for sentinel values (non-existent tokens)
+  const isLeftSentinel = typeof left === 'object' && left !== null && left.__nonExistentToken;
+  const isRightSentinel = typeof right === 'object' && right !== null && right.__nonExistentToken;
 
-    // Comparison
+  switch (node.operator) {
+    // Arithmetic - return false if either operand is sentinel
+    case '+':
+    case '-':
+    case '*':
+    case '/':
+    case '%':
+      if (isLeftSentinel || isRightSentinel) {
+        return false;
+      }
+      if (node.operator === '/') {
+        if (right === 0) {
+          throw new Error('Division by zero');
+        }
+        return left / right;
+      }
+      if (node.operator === '%') {
+        if (right === 0) {
+          throw new Error('Modulo by zero');
+        }
+        return left % right;
+      }
+      if (node.operator === '+') return left + right;
+      if (node.operator === '-') return left - right;
+      if (node.operator === '*') return left * right;
+      break;
+
+    // Comparison - return false if either operand is sentinel
     case '>':
-      return left > right;
     case '<':
-      return left < right;
     case '>=':
-      return left >= right;
     case '<=':
-      return left <= right;
     case '==':
-      return left === right;
     case '!=':
-      return left !== right;
+      if (isLeftSentinel || isRightSentinel) {
+        // For != operator with sentinels, return true (they don't match anything)
+        // For all other comparisons, return false
+        return node.operator === '!=';
+      }
+      if (node.operator === '>') return left > right;
+      if (node.operator === '<') return left < right;
+      if (node.operator === '>=') return left >= right;
+      if (node.operator === '<=') return left <= right;
+      if (node.operator === '==') return left === right;
+      if (node.operator === '!=') return left !== right;
+      break;
 
     // Logical
     case '&&':
-      return left && right;
+      // If either is sentinel, treat as false
+      const leftBool = isLeftSentinel ? false : left;
+      const rightBool = isRightSentinel ? false : right;
+      return leftBool && rightBool;
     case '||':
-      return left || right;
+      // If either is sentinel, treat as false
+      const leftBool2 = isLeftSentinel ? false : left;
+      const rightBool2 = isRightSentinel ? false : right;
+      return leftBool2 || rightBool2;
 
     default:
       throw new Error(`Unknown binary operator: ${node.operator}`);

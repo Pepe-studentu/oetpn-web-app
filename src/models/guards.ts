@@ -302,3 +302,40 @@ export function createDefaultGuard(inputCount: number = 0): Guard {
     description: 'Default: move first token from Input1 to all outputs',
   };
 }
+
+// ============================================================================
+// Helper Functions for Activation Analysis
+// ============================================================================
+
+/**
+ * Determine which input numbers (arc priorities) are consumed by a guard's activations
+ *
+ * An input is considered "consumed" if it appears in any activation.
+ * Inputs that appear ONLY in the condition but not in any activation are NOT consumed.
+ *
+ * IMPORTANT: Copy does NOT consume its input - it only copies tokens to outputs.
+ * Therefore, Copy activations are excluded from consumption tracking.
+ *
+ * @param guard - The guard to analyze
+ * @returns Set of 1-based input numbers that are consumed (Input1 = 1, Input2 = 2, etc.)
+ */
+export function getConsumedInputs(guard: Guard): Set<number> {
+  const consumed = new Set<number>();
+
+  guard.activations.forEach((activation) => {
+    if (activation.type === 'Move' || activation.type === 'SendOverNetwork') {
+      // These consume their input
+      consumed.add((activation as any).input.number);
+    } else if (activation.type === 'Add' || activation.type === 'Sub') {
+      // These consume their inputs
+      const arithActivation = activation as ArithmeticActivation;
+      arithActivation.inputs.forEach((input) => {
+        consumed.add(input.number);
+      });
+    }
+    // Copy does NOT consume - it only copies tokens to outputs
+    // Clear does not consume inputs, it clears outputs
+  });
+
+  return consumed;
+}

@@ -29,6 +29,7 @@ export interface PlaceData {
   initialTokens: Token[];
   capacity?: number;
   isConstant: boolean;
+  count: number; // Cached token count (should always equal tokens.length)
 }
 
 // Transition type definition
@@ -45,6 +46,8 @@ export interface TransitionData {
 // Arc/Edge type definition
 export interface ArcData {
   id: string;
+  source: string; // Source node ID (from React Flow Edge)
+  target: string; // Target node ID (from React Flow Edge)
   priority: number;
   sourceType: 'place' | 'transition';
   targetType: 'place' | 'transition';

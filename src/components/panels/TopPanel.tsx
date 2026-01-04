@@ -3,7 +3,10 @@ import UndoIcon from '@mui/icons-material/Undo';
 import RedoIcon from '@mui/icons-material/Redo';
 import SaveIcon from '@mui/icons-material/Save';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import SkipNextIcon from '@mui/icons-material/SkipNext';
+import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import IconButton from '@mui/material/IconButton';
+import type { SimulationState } from '../../engine/types';
 import './TopPanel.css';
 
 interface TopPanelProps {
@@ -20,6 +23,11 @@ interface TopPanelProps {
   onNetIdChange: (id: string) => void;
   onNetNameChange: (name: string) => void;
   isConnected?: boolean;
+
+  // Simulation controls (simplified)
+  simulationState?: SimulationState;
+  onSimulationStep?: () => void;
+  onSimulationReset?: () => void;
 }
 
 const TopPanel: React.FC<TopPanelProps> = ({
@@ -36,12 +44,15 @@ const TopPanel: React.FC<TopPanelProps> = ({
   onNetIdChange,
   onNetNameChange,
   isConnected = false,
+  simulationState,
+  onSimulationStep,
+  onSimulationReset,
 }) => {
   return (
     <div className="top-panel">
       <div className="panel-content">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          {/* Left side: File operations, Undo/Redo, Net config */}
+          {/* Left side: File operations, Undo/Redo, Simulation controls, Net config */}
           <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
             {/* File operations */}
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -78,11 +89,38 @@ const TopPanel: React.FC<TopPanelProps> = ({
               >
                 <RedoIcon fontSize="small" />
               </IconButton>
-
-              <span style={{ fontSize: '12px', color: '#666' }}>Edit Mode</span>
             </div>
 
             <span style={{ fontSize: '12px', color: '#666' }}>|</span>
+
+            {/* Simulation Controls - Simplified */}
+            {simulationState && (
+              <>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <IconButton
+                    onClick={onSimulationStep}
+                    size="small"
+                    title="Step (1 tick)"
+                  >
+                    <SkipNextIcon fontSize="small" />
+                  </IconButton>
+                  <IconButton
+                    onClick={onSimulationReset}
+                    size="small"
+                    title="Reset to Initial Marking"
+                  >
+                    <RestartAltIcon fontSize="small" />
+                  </IconButton>
+
+                  <span style={{ fontSize: '12px', color: '#1976d2', fontWeight: 'bold' }}>
+                    Tick: {simulationState.currentTick}
+                  </span>
+                </div>
+
+                <span style={{ fontSize: '12px', color: '#666' }}>|</span>
+              </>
+            )}
+
 
             {/* Net configuration */}
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
