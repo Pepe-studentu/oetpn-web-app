@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { Condition } from '../../models/guards';
 import { parseCondition } from '../../utils/conditionParser';
 import {
@@ -14,6 +14,7 @@ interface ConditionBuilderProps {
   inputCount: number;
   inputPlaces: InputPlaceInfo[];
   onValidationChange?: (isValid: boolean) => void;
+  autoFocus?: boolean;
 }
 
 const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
@@ -22,7 +23,9 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
   inputCount,
   inputPlaces,
   onValidationChange,
+  autoFocus = false,
 }) => {
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(condition.text);
   const [showSyntaxHelp, setShowSyntaxHelp] = useState(false);
   const [topologyErrors, setTopologyErrors] = useState<string[]>([]);
@@ -151,6 +154,14 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run on mount
 
+  // Auto-focus the textarea if requested (for new guards)
+  useEffect(() => {
+    if (autoFocus && textareaRef.current) {
+      console.log('[ConditionBuilder] Auto-focusing condition textarea');
+      textareaRef.current.focus();
+    }
+  }, [autoFocus]);
+
   const handleBlur = () => {
     console.log('[ConditionBuilder] handleBlur called');
     console.log('[ConditionBuilder] text:', text);
@@ -173,6 +184,7 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
     <div className="condition-builder">
       <label htmlFor="condition-text">Condition Expression:</label>
       <textarea
+        ref={textareaRef}
         id="condition-text"
         className={`condition-textarea ${hasParseError || hasTopologyError ? 'error' : ''}`}
         value={text}

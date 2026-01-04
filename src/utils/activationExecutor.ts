@@ -20,8 +20,18 @@ import type {
   CopyActivation,
   ClearActivation,
   ArithmeticActivation,
+  SendOverNetworkActivation,
 } from '../models/guards';
 import type { Token } from '../types';
+import type { NetworkMessage } from '../hooks/useBroadcastChannel';
+
+/**
+ * Execution context provides dependencies for activation execution
+ */
+export interface ExecutionContext {
+  sendMessage?: (message: Omit<NetworkMessage, 'sourceNet' | 'timestamp'>) => void;
+  netId?: string; // Current network ID (used as sourceNet)
+}
 
 /**
  * Execute a single activation operation
@@ -29,11 +39,13 @@ import type { Token } from '../types';
  * @param activation - The activation to execute
  * @param inputs - Input places (mutable - tokens may be removed)
  * @param outputs - Output places (mutable - tokens will be added)
+ * @param context - Optional execution context (required for SendOverNetwork)
  */
 export function executeActivation(
   activation: Activation,
   inputs: any[],
-  outputs: any[]
+  outputs: any[],
+  context?: ExecutionContext
 ): void {
   switch (activation.type) {
     case 'Move':
@@ -50,6 +62,13 @@ export function executeActivation(
       break;
     case 'Sub':
       executeSub(activation as ArithmeticActivation, inputs, outputs);
+      break;
+    case 'SendOverNetwork':
+      executeSendOverNetwork(
+        activation as SendOverNetworkActivation,
+        inputs,
+        context
+      );
       break;
     default:
       throw new Error(`Unknown activation type: ${(activation as any).type}`);
@@ -330,6 +349,79 @@ function executeSub(
 
   outputPlace.tokens.push(resultToken);
   outputPlace.count = outputPlace.tokens.length;
+}
+
+/**
+ * SendOverNetwork: Send tokens from input to another Petri net via BroadcastChannel
+ *
+ * Steps (per DOMAIN_LOGIC.md):
+ * 1. Read tokens from input place
+ * 2. Clone tokens to avoid mutation
+ * 3. Serialize and send via BroadcastChannel
+ * 4. Tokens consumed (removed from input)
+ *
+ * Note: Each token sent as separate message (matches NetworkMessage format)
+ */
+function executeSendOverNetwork(
+  activation: SendOverNetworkActivation,
+  inputs: any[],
+  context?: ExecutionContext
+): void {
+  // Validate context availability
+  if (!context?.sendMessage || !context?.netId) {
+    throw new Error(
+      'SendOverNetwork requires execution context with sendMessage and netId'
+    );
+  }
+
+  const inputIndex = activation.input.number - 1;
+
+  if (inputIndex < 0 || inputIndex >= inputs.length) {
+    throw new Error(
+      `Invalid input reference: Input${activation.input.number} (have ${inputs.length} inputs)`
+    );
+  }
+
+  const inputPlace = inputs[inputIndex];
+
+  // Extract tokens to send
+  let tokensToSend: Token[];
+  if (activation.input.tokenIndex !== undefined) {
+    // Send specific token
+    const tokenIndex = activation.input.tokenIndex;
+    if (tokenIndex < 0 || tokenIndex >= inputPlace.tokens.length) {
+      throw new Error(
+        `Cannot access token [${tokenIndex}] in ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
+      );
+    }
+    tokensToSend = inputPlace.tokens.splice(tokenIndex, 1);
+  } else {
+    // Send all tokens
+    tokensToSend = inputPlace.tokens.splice(0, inputPlace.tokens.length);
+  }
+
+  // Update input place count
+  inputPlace.count = inputPlace.tokens.length;
+
+  // Send each token as separate message
+  tokensToSend.forEach((token) => {
+    // Clone token to avoid reference issues
+    const clonedToken = cloneToken(token);
+
+    // Send message (non-null assertion safe because we validated context above)
+    context.sendMessage!({
+      targetNet: activation.targetNet,
+      targetPlace: activation.targetPlace,
+      dataType: clonedToken.type,
+      data: clonedToken.value, // Only send value, not full Token object
+    });
+
+    console.log(
+      `[SendOverNetwork] Sent ${clonedToken.type} token from ${inputPlace.name} to ${activation.targetNet}/${activation.targetPlace}`
+    );
+  });
+
+  // Tokens consumed (already removed via splice)
 }
 
 /**

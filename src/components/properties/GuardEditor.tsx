@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { Guard, Condition, Activation } from '../../models/guards';
+import { createDefaultGuard } from '../../models/guards';
 import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import ConditionBuilder from './ConditionBuilder';
 import ActivationsList, { type ActivationsListRef } from './ActivationsList';
@@ -15,18 +16,9 @@ interface GuardEditorProps {
   inputPlaces: InputPlaceInfo[];
 }
 
-// Helper to create an empty guard
-function createEmptyGuard(): Guard {
-  return {
-    id: `guard-${Date.now()}-${Math.random()}`,
-    condition: {
-      id: `cond-${Date.now()}-${Math.random()}`,
-      text: '',
-      ast: null,
-    },
-    activations: [],
-    description: '',
-  };
+// Helper to create a new guard with default values based on inputCount
+function createNewGuard(inputCount: number): Guard {
+  return createDefaultGuard(inputCount);
 }
 
 const GuardEditor: React.FC<GuardEditorProps> = ({
@@ -39,7 +31,7 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
   inputPlaces,
 }) => {
   const [editedGuard, setEditedGuard] = useState<Guard>(
-    guard || createEmptyGuard()
+    guard || createNewGuard(inputCount)
   );
   const [pendingSave, setPendingSave] = useState(false);
 
@@ -78,9 +70,9 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
 
   // Reset state when guard prop changes
   useEffect(() => {
-    setEditedGuard(guard || createEmptyGuard());
+    setEditedGuard(guard || createNewGuard(inputCount));
     // Note: Don't reset validation states here - let child components re-validate
-  }, [guard]);
+  }, [guard, inputCount]);
 
   const handleDescriptionChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setEditedGuard({
@@ -166,6 +158,7 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
               onChange={handleConditionChange}
               inputCount={inputCount}
               inputPlaces={inputPlaces}
+              autoFocus={!guard}
             />
           </div>
 

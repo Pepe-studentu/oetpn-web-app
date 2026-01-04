@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { Guard, Activation } from '../../models/guards';
+import { createDefaultGuard } from '../../models/guards';
 import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import GuardEditor from './GuardEditor';
 import './GuardsList.css';
@@ -55,6 +56,15 @@ function formatActivation(activation: Activation, inputPlaces: InputPlaceInfo[])
         .map((inp) => `${getPlaceName(inp.number)}[${inp.tokenIndex ?? 0}]`)
         .join(', ');
       return `Sub(${inputs}) → Output1`;
+    }
+
+    case 'SendOverNetwork': {
+      const placeName = getPlaceName(activation.input.number);
+      const idx =
+        activation.input.tokenIndex !== undefined
+          ? `[${activation.input.tokenIndex}]`
+          : '';
+      return `SendOverNetwork(${placeName}${idx}) → ${activation.targetNet}/${activation.targetPlace}`;
     }
 
     default:

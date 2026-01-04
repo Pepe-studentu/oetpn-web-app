@@ -7,6 +7,7 @@ import type {
   CopyActivation,
   ClearActivation,
   ArithmeticActivation,
+  SendOverNetworkActivation,
 } from '../../models/guards';
 import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import InputSelector from './InputSelector';
@@ -47,7 +48,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
   const [input, setInput] = useState<InputReference>(
     activation && (activation.type === 'Move' || activation.type === 'Copy')
       ? activation.input
-      : { type: 'input', number: 1 }
+      : { type: 'input', number: 1, tokenIndex: 0 }
   );
 
   // Add/Sub state (array of input references)
@@ -58,6 +59,18 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           { type: 'input', number: 1, tokenIndex: 0 },
           { type: 'input', number: 1, tokenIndex: 0 },
         ]
+  );
+
+  // SendOverNetwork state
+  const [targetNet, setTargetNet] = useState<string>(
+    activation && activation.type === 'SendOverNetwork'
+      ? activation.targetNet
+      : ''
+  );
+  const [targetPlace, setTargetPlace] = useState<string>(
+    activation && activation.type === 'SendOverNetwork'
+      ? activation.targetPlace
+      : ''
   );
 
   const [errors, setErrors] = useState<string[]>([]);
@@ -129,6 +142,24 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
       }
     }
 
+    if (type === 'SendOverNetwork') {
+      if (input.number < 1 || input.number > inputCount) {
+        newErrors.push(`Input number must be between 1 and ${inputCount}`);
+      }
+      if (!targetNet || targetNet.trim() === '') {
+        newErrors.push('Target Network ID is required');
+      }
+      if (!targetPlace || targetPlace.trim() === '') {
+        newErrors.push('Target Place Name is required');
+      }
+      // Warning for network mode (not implemented yet)
+      if (targetNet.includes('/')) {
+        newErrors.push(
+          'Network mode (WebSocket) is not yet implemented. Use simple network IDs for local mode (BroadcastChannel).'
+        );
+      }
+    }
+
     if (newErrors.length > 0) {
       console.log('[ActivationBuilder] Validation errors:', newErrors);
       setErrors(newErrors);
@@ -179,6 +210,16 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           inputs,
         } as ArithmeticActivation;
         break;
+
+      case 'SendOverNetwork':
+        newActivation = {
+          id,
+          type: 'SendOverNetwork',
+          input,
+          targetNet: targetNet.trim(),
+          targetPlace: targetPlace.trim(),
+        } as SendOverNetworkActivation;
+        break;
     }
 
     onSave(newActivation);
@@ -201,6 +242,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           <option value="Clear">Clear</option>
           {hasNumericInputs && <option value="Add">Add</option>}
           {hasNumericInputs && <option value="Sub">Sub</option>}
+          <option value="SendOverNetwork">SendOverNetwork</option>
         </select>
         {!hasNumericInputs && (
           <small className="hint">Add/Sub operations require numeric (integer/float) input places</small>
@@ -275,10 +317,62 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
         </div>
       )}
 
+      {/* SendOverNetwork Fields */}
+      {type === 'SendOverNetwork' && (
+        <>
+          <div className="form-field">
+            <label>Input:</label>
+            <InputSelector
+              inputRef={input}
+              onChange={setInput}
+              inputCount={inputCount}
+              showTokenIndex={true}
+              requireTokenIndex={false}
+              inputPlaces={inputPlaces}
+            />
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="target-net">Target Network ID:</label>
+            <input
+              id="target-net"
+              type="text"
+              value={targetNet}
+              onChange={(e) => setTargetNet(e.target.value)}
+              placeholder="e.g., Controller2"
+            />
+            <small className="hint">
+              The network ID of the target Petri net (must match exactly)
+            </small>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="target-place">Target Place Name:</label>
+            <input
+              id="target-place"
+              type="text"
+              value={targetPlace}
+              onChange={(e) => setTargetPlace(e.target.value)}
+              placeholder="e.g., temp_in"
+            />
+            <small className="hint">
+              The name of the place in the target network
+            </small>
+          </div>
+
+          <div className="info-message">
+            SendOverNetwork sends tokens to another browser tab via BroadcastChannel.
+            Tokens are consumed from the input place after sending.
+          </div>
+        </>
+      )}
+
       {/* Output info */}
       <div className="info-message">
         {type === 'Clear'
           ? 'Outputs to: All output places'
+          : type === 'SendOverNetwork'
+          ? 'Outputs to: Network (tokens consumed locally)'
           : (type === 'Add' || type === 'Sub')
           ? 'Outputs to: Output1 (first output place)'
           : 'Outputs to: All output places (tokens are cloned to each)'}

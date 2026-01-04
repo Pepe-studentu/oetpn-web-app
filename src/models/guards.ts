@@ -123,7 +123,7 @@ export interface Condition {
 /**
  * Available activation operation types
  */
-export type ActivationType = 'Move' | 'Copy' | 'Clear' | 'Add' | 'Sub';
+export type ActivationType = 'Move' | 'Copy' | 'Clear' | 'Add' | 'Sub' | 'SendOverNetwork';
 
 /**
  * Reference to an input place
@@ -184,13 +184,32 @@ export interface ArithmeticActivation extends BaseActivation {
 }
 
 /**
+ * SendOverNetwork Activation: SendOverNetwork(Input1, "TargetNet", "TargetPlace")
+ * Sends tokens from input to another Petri net via BroadcastChannel (local mode)
+ *
+ * Tokens are consumed (removed from input) after sending.
+ * Each token sent as separate NetworkMessage.
+ *
+ * For MVP: Local mode only (BroadcastChannel).
+ * Network mode (WebSocket) will be added later.
+ */
+export interface SendOverNetworkActivation extends BaseActivation {
+  type: 'SendOverNetwork';
+  input: InputReference;
+  targetNet: string; // Target network ID (e.g., "Controller2")
+  targetPlace: string; // Target place name (e.g., "temp_in")
+  serverUrl?: string; // For future network mode (not used in MVP)
+}
+
+/**
  * Union type for all activation types
  */
 export type Activation =
   | MoveActivation
   | CopyActivation
   | ClearActivation
-  | ArithmeticActivation;
+  | ArithmeticActivation
+  | SendOverNetworkActivation;
 
 // ============================================================================
 // Guard Definition
@@ -240,27 +259,46 @@ export interface EvaluationContext {
 /**
  * Create the default guard for new transitions
  *
- * Default behavior: IF $1.count > 0 THEN Move(Input1) to all outputs
- * This is the most basic Petri net behavior.
+ * Default behavior: 
+ * - Condition: $1.count > 0 && $2.count > 0 && ... (for all inputs)
+ * - Activation: Move first token from Input1 to all outputs
+ *
+ * The condition is dynamically generated based on inputCount.
+ * If inputCount is 0, generates "$1.count > 0" as a placeholder.
  *
  * User can modify this guard through the UI.
+ *
+ * @param inputCount - Number of input arcs to this transition
  */
-export function createDefaultGuard(): Guard {
+export function createDefaultGuard(inputCount: number = 0): Guard {
+  // Generate condition: $1.count > 0 && $2.count > 0 && ... for all inputs
+  let conditionText: string;
+  if (inputCount <= 0) {
+    // Placeholder when no inputs yet
+    conditionText = '$1.count > 0';
+  } else {
+    // Generate condition for all inputs
+    const conditions = Array.from({ length: inputCount }, (_, i) => 
+      `$${i + 1}.count > 0`
+    );
+    conditionText = conditions.join(' && ');
+  }
+
   return {
     id: `guard-${Date.now()}`,
     condition: {
       id: `cond-${Date.now()}`,
-      text: '$1.count > 0',
+      text: conditionText,
       ast: null, // Will be parsed on demand
     },
     activations: [
       {
         id: `act-${Date.now()}`,
         type: 'Move',
-        input: { type: 'input', number: 1 },
-        // count undefined = move all tokens to all outputs
+        input: { type: 'input', number: 1, tokenIndex: 0 },
+        count: 1, // Move only the first token
       } as MoveActivation,
     ],
-    description: 'Default: move tokens from Input1 to all outputs',
+    description: 'Default: move first token from Input1 to all outputs',
   };
 }

@@ -8,7 +8,6 @@ import ReactFlow, {
   Controls,
   MiniMap,
   useReactFlow,
-  MarkerType,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import PlaceNode from './nodes/PlaceNode';
@@ -263,7 +262,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     // Clone edges that connect pasted nodes
     const newEdges = clipboard.edges
       .filter((edge) => idMapping.has(edge.source) && idMapping.has(edge.target))
-      .map((edge) => {
+      .map((edge, index) => {
         // Look up node types from clipboard (original nodes), not from current state
         const sourceNode = clipboard.nodes.find((n) => n.id === edge.source);
         const targetNode = clipboard.nodes.find((n) => n.id === edge.target);
@@ -275,7 +274,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
           target: idMapping.get(edge.target)!,
           data: {
             ...edge.data,
-            id: `arc-${Date.now()}`,
+            id: `arc-${Date.now()}-${index}-${Math.random()}`,
             sourceType: (sourceNode?.type || 'place') as 'place' | 'transition',
             targetType: (targetNode?.type || 'place') as 'place' | 'transition',
           },
@@ -353,7 +352,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
           isAsync: false,
           tags: [],
           rotation: 0, // Default vertical orientation
-          guards: [createDefaultGuard()], // Initialize with default guard: $1.count > 0 THEN Move(Input1)
+          guards: [], // Initialize with no guards; user adds guards via UI
         },
       };
 

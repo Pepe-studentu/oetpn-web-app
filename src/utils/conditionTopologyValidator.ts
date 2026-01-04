@@ -440,6 +440,56 @@ export function validateActivations(
         break;
       }
 
+      case 'SendOverNetwork': {
+        // Validate input reference
+        const inputRef = activation.input;
+
+        if (!inputRef || typeof inputRef.number !== 'number') {
+          errors.push({
+            message: `${activationLabel} (SendOverNetwork): Missing or invalid input reference`,
+          });
+          break;
+        }
+
+        const inputInfo = inputMap.get(inputRef.number);
+        if (!inputInfo) {
+          errors.push({
+            message: `${activationLabel} (SendOverNetwork): Input${inputRef.number} not found (have ${inputPlaces.length} inputs)`,
+          });
+          break;
+        }
+
+        // Validate token index if specified
+        if (inputRef.tokenIndex !== undefined && inputRef.tokenIndex < 0) {
+          errors.push({
+            message: `${activationLabel} (SendOverNetwork): Invalid token index [${inputRef.tokenIndex}] - must be >= 0`,
+          });
+        }
+
+        // Validate targetNet
+        if (!activation.targetNet || activation.targetNet.trim() === '') {
+          errors.push({
+            message: `${activationLabel} (SendOverNetwork): Target Network ID is required`,
+          });
+        }
+
+        // Validate targetPlace
+        if (!activation.targetPlace || activation.targetPlace.trim() === '') {
+          errors.push({
+            message: `${activationLabel} (SendOverNetwork): Target Place Name is required`,
+          });
+        }
+
+        // Warning for network mode (not implemented in MVP)
+        if (activation.targetNet && activation.targetNet.includes('/')) {
+          errors.push({
+            message: `${activationLabel} (SendOverNetwork): Network mode (WebSocket) not yet implemented. Use simple IDs for local mode.`,
+          });
+        }
+
+        break;
+      }
+
       // UI controls what activation types can be created, so no need to validate unknown types
     }
   });

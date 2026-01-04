@@ -62,6 +62,15 @@ function formatActivation(activation: Activation, inputPlaces: InputPlaceInfo[])
       return `Sub(${inputs}) → Output1`;
     }
 
+    case 'SendOverNetwork': {
+      const placeName = getPlaceName(activation.input.number);
+      const idx =
+        activation.input.tokenIndex !== undefined
+          ? `[${activation.input.tokenIndex}]`
+          : '';
+      return `SendOverNetwork(${placeName}${idx}) → ${activation.targetNet}/${activation.targetPlace}`;
+    }
+
     default:
       return 'Unknown activation';
   }
