@@ -1,13 +1,52 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import UndoIcon from '@mui/icons-material/Undo';
 import RedoIcon from '@mui/icons-material/Redo';
 import SaveIcon from '@mui/icons-material/Save';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import SkipNextIcon from '@mui/icons-material/SkipNext';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import StopIcon from '@mui/icons-material/Stop';
 import IconButton from '@mui/material/IconButton';
 import type { SimulationState } from '../../engine/types';
 import './TopPanel.css';
+
+/**
+ * Parse a duration string like "1s", "500ms", "1.5s" to milliseconds
+ */
+function parseDuration(input: string): number | null {
+  const trimmed = input.trim().toLowerCase();
+  
+  // Try parsing as milliseconds (e.g., "500ms" or just "500")
+  const msMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s*ms?$/);
+  if (msMatch) {
+    return Math.round(parseFloat(msMatch[1]));
+  }
+  
+  // Try parsing as seconds (e.g., "1s", "1.5s")
+  const sMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s*s$/);
+  if (sMatch) {
+    return Math.round(parseFloat(sMatch[1]) * 1000);
+  }
+  
+  // Try parsing as plain number (assume milliseconds)
+  const num = parseFloat(trimmed);
+  if (!isNaN(num)) {
+    return Math.round(num);
+  }
+  
+  return null;
+}
+
+/**
+ * Format milliseconds to a friendly string
+ */
+function formatDuration(ms: number): string {
+  if (ms >= 1000 && ms % 1000 === 0) {
+    return `${ms / 1000}s`;
+  }
+  return `${ms}ms`;
+}
 
 interface TopPanelProps {
   onToggleCollapse?: () => void;
@@ -28,6 +67,10 @@ interface TopPanelProps {
   simulationState?: SimulationState;
   onSimulationStep?: () => void;
   onSimulationReset?: () => void;
+  isPlaying?: boolean;
+  onPlay?: () => void;
+  onStop?: () => void;
+  onTickDurationChange?: (ms: number) => void;
 }
 
 const TopPanel: React.FC<TopPanelProps> = ({
@@ -47,7 +90,44 @@ const TopPanel: React.FC<TopPanelProps> = ({
   simulationState,
   onSimulationStep,
   onSimulationReset,
+  isPlaying = false,
+  onPlay,
+  onStop,
+  onTickDurationChange,
 }) => {
+  // Local state for the duration input
+  const [durationInput, setDurationInput] = useState(
+    simulationState ? formatDuration(simulationState.tickDuration) : '1s'
+  );
+
+  // Sync local input when simulationState.tickDuration changes externally
+  useEffect(() => {
+    if (simulationState) {
+      setDurationInput(formatDuration(simulationState.tickDuration));
+    }
+  }, [simulationState?.tickDuration]);
+
+  const handleDurationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setDurationInput(e.target.value);
+  };
+
+  const handleDurationBlur = () => {
+    const parsed = parseDuration(durationInput);
+    if (parsed !== null && parsed >= 50) {
+      onTickDurationChange?.(parsed);
+      setDurationInput(formatDuration(parsed));
+    } else if (simulationState) {
+      // Reset to current value if invalid
+      setDurationInput(formatDuration(simulationState.tickDuration));
+    }
+  };
+
+  const handleDurationKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      (e.target as HTMLInputElement).blur();
+    }
+  };
+
   return (
     <div className="top-panel">
       <div className="panel-content">
@@ -97,10 +177,32 @@ const TopPanel: React.FC<TopPanelProps> = ({
             {simulationState && (
               <>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  {/* Play/Stop toggle button */}
+                  {isPlaying ? (
+                    <IconButton
+                      onClick={onStop}
+                      size="small"
+                      title="Stop auto-play"
+                      sx={{ color: '#f44336' }}
+                    >
+                      <StopIcon fontSize="small" />
+                    </IconButton>
+                  ) : (
+                    <IconButton
+                      onClick={onPlay}
+                      size="small"
+                      title="Start auto-play"
+                      sx={{ color: '#4caf50' }}
+                    >
+                      <PlayArrowIcon fontSize="small" />
+                    </IconButton>
+                  )}
+
                   <IconButton
                     onClick={onSimulationStep}
                     size="small"
                     title="Step (1 tick)"
+                    disabled={isPlaying}
                   >
                     <SkipNextIcon fontSize="small" />
                   </IconButton>
@@ -112,7 +214,28 @@ const TopPanel: React.FC<TopPanelProps> = ({
                     <RestartAltIcon fontSize="small" />
                   </IconButton>
 
-                  <span style={{ fontSize: '12px', color: '#1976d2', fontWeight: 'bold' }}>
+                  {/* Period input */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: '8px' }}>
+                    <label style={{ fontSize: '11px', color: '#666' }}>Period:</label>
+                    <input
+                      type="text"
+                      value={durationInput}
+                      onChange={handleDurationChange}
+                      onBlur={handleDurationBlur}
+                      onKeyDown={handleDurationKeyDown}
+                      style={{
+                        fontSize: '12px',
+                        padding: '2px 4px',
+                        width: '55px',
+                        border: '1px solid #ccc',
+                        borderRadius: '3px',
+                        textAlign: 'center',
+                      }}
+                      title="Tick period (e.g., 1s, 500ms)"
+                    />
+                  </div>
+
+                  <span style={{ fontSize: '12px', color: '#1976d2', fontWeight: 'bold', marginLeft: '8px' }}>
                     Tick: {simulationState.currentTick}
                   </span>
                 </div>

@@ -59,10 +59,11 @@ interface CanvasProps {
   onNodesUpdate?: (nodes: Node[]) => void;
   onEdgesUpdate?: (edges: Edge[]) => void;
   highlightData?: PredictionState | null;
+  isPlaying?: boolean;
 }
 
 const Canvas = forwardRef<CanvasRef, CanvasProps>(
-  ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate, highlightData }, ref) => {
+  ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate, highlightData, isPlaying = false }, ref) => {
   // History management
   const {
     state: historyState,
@@ -701,7 +702,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
   const isEditMode = !addMode && !connectionMode;
   const canDrag = isEditMode;
   const canSelect = !addMode && !connectionMode;
-  const containerClass = `canvas-container ${isEditMode ? 'normal-mode' : ''}`;
+  const containerClass = `canvas-container ${isEditMode ? 'normal-mode' : ''} ${isPlaying ? 'playing' : ''}`;
 
   // Add highlight state to nodes based on prediction
   const nodesWithHighlight = React.useMemo(() => {

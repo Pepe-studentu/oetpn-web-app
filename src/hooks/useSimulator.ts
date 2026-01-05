@@ -11,7 +11,7 @@
  * - predictNextStep: Computes visual cues for next tick (what will fire)
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Node, Edge } from 'reactflow';
 import type { PlaceData, TransitionData, ArcData } from '../types';
 import { executeTick, type TickInput } from '../engine/executeTick';
@@ -57,6 +57,11 @@ export function useSimulator(
 
   // Prediction state for visual cues (what will fire next)
   const [prediction, setPrediction] = useState<PredictionState | null>(null);
+
+  // Auto-play state
+  const [isPlaying, setIsPlaying] = useState(false);
+  const intervalRef = useRef<number | null>(null);
+  const stepRef = useRef<(() => void) | undefined>(undefined);
 
   /**
    * Convert React Flow nodes to PlaceData and TransitionData arrays
@@ -257,6 +262,81 @@ export function useSimulator(
   }, [extractPlacesAndTransitions, extractEdges, callbacks, netId]);
 
   /**
+   * Stop auto-play mode
+   */
+  const stop = useCallback(() => {
+    if (intervalRef.current !== null) {
+      window.clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+    setIsPlaying(false);
+    setSimulationState((prev) => ({
+      ...prev,
+      mode: 'paused',
+    }));
+  }, []);
+
+  /**
+   * Start auto-play mode - execute step every tickDuration ms
+   */
+  const play = useCallback(() => {
+    if (intervalRef.current !== null) return; // Already playing
+    
+    setIsPlaying(true);
+    setSimulationState((prev) => ({
+      ...prev,
+      mode: 'running',
+    }));
+    
+    // Use stepRef to always call the latest step function
+    intervalRef.current = window.setInterval(() => {
+      stepRef.current?.();
+    }, simulationState.tickDuration);
+  }, [simulationState.tickDuration]);
+
+  // Keep stepRef in sync with step function
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
+
+  // Cleanup interval on unmount
+  useEffect(() => {
+    return () => {
+      if (intervalRef.current !== null) {
+        window.clearInterval(intervalRef.current);
+      }
+    };
+  }, []);
+
+  // Restart interval if tickDuration changes while playing
+  useEffect(() => {
+    if (isPlaying && intervalRef.current !== null) {
+      window.clearInterval(intervalRef.current);
+      intervalRef.current = window.setInterval(() => {
+        stepRef.current?.();
+      }, simulationState.tickDuration);
+    }
+  }, [simulationState.tickDuration, isPlaying]);
+
+  /**
+   * Set tick duration in milliseconds
+   */
+  const setTickDuration = useCallback((duration: number) => {
+    setSimulationState((prev) => ({
+      ...prev,
+      tickDuration: Math.max(50, duration), // Minimum 50ms
+    }));
+  }, []);
+
+  /**
+   * Reset to initial marking (also stops auto-play)
+   */
+  const resetWithStop = useCallback(() => {
+    stop();
+    reset();
+  }, [stop, reset]);
+
+  /**
    * Queue a network message for processing in the next tick
    */
   const queueNetworkMessage = useCallback(
@@ -273,7 +353,11 @@ export function useSimulator(
     simulationState,
     prediction,
     step,
-    reset,
+    reset: resetWithStop,
+    play,
+    stop,
+    isPlaying,
+    setTickDuration,
     queueNetworkMessage,
     logs: simulationState.logs,
   };

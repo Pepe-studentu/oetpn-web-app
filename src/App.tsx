@@ -6,7 +6,7 @@ import type { CanvasRef } from './components/Canvas';
 import TopPanel from './components/panels/TopPanel';
 import RightPanel from './components/panels/RightPanel';
 import BottomPanel from './components/panels/BottomPanel';
-import type { SelectedElement, PlaceData, TransitionData, ArcData, Token } from './types';
+import type { SelectedElement, PlaceData, TransitionData, ArcData } from './types';
 import { useBroadcastChannel } from './hooks/useBroadcastChannel';
 import type { NetworkMessage } from './hooks/useBroadcastChannel';
 import { useSimulator } from './hooks/useSimulator';
@@ -124,61 +124,26 @@ function App() {
     canvasRef.current?.redo();
   }, []);
 
+  // Callback ref to handle messages once simulator is ready
+  const simulatorRef = useRef<any>(null);
+
   // Handle incoming network messages from BroadcastChannel
+  // Route directly to simulator's queue - let executeTick process with FIFO semantics
   const handleNetworkMessage = useCallback((message: NetworkMessage) => {
     console.log(`[Network] Received from ${message.sourceNet}:`, message);
-
-    if (!canvasRef.current) return;
-
-    const nodes = canvasRef.current.getNodes();
-
-    // Find target place
-    const targetPlace = nodes.find(
-      (n) => n.type === 'place' && n.data.name === message.targetPlace
-    );
-
-    if (!targetPlace) {
-      console.warn(
-        `[Network] Message discarded - place "${message.targetPlace}" not found`
-      );
-      return;
+    if (simulatorRef.current?.queueNetworkMessage) {
+      simulatorRef.current.queueNetworkMessage({
+        sourceNet: message.sourceNet,
+        targetNet: message.targetNet,
+        targetPlace: message.targetPlace,
+        dataType: message.dataType,
+        data: message.data,
+        timestamp: message.timestamp,
+      });
     }
-
-    // Validate type match
-    const placeData = targetPlace.data as PlaceData;
-    if (placeData.type !== message.dataType) {
-      console.error(
-        `[Network] Type mismatch at place "${message.targetPlace}" - Expected ${placeData.type}, got ${message.dataType}`
-      );
-      return;
-    }
-
-    // Deserialize token
-    const newToken: Token = {
-      type: message.dataType,
-      value: message.data,
-    };
-
-    // Check capacity
-    if (
-      placeData.capacity !== undefined &&
-      placeData.tokens.length >= placeData.capacity
-    ) {
-      console.warn(
-        `[Network] Place "${message.targetPlace}" at capacity - cannot receive token`
-      );
-      return;
-    }
-
-    // Add token to place
-    canvasRef.current.updateNodeData(targetPlace.id, {
-      tokens: [...placeData.tokens, newToken],
-    });
-
-    console.log(`[Network] ✓ Added token to ${message.targetPlace}`);
   }, []);
 
-  // Setup BroadcastChannel
+  // Setup BroadcastChannel first (to get sendMessage for simulator)
   const { sendMessage, isConnected } = useBroadcastChannel({
     myNetId: netId,
     onMessageReceived: handleNetworkMessage,
@@ -195,6 +160,11 @@ function App() {
     netId,
     sendMessage
   );
+
+  // Update simulator ref whenever it changes
+  useEffect(() => {
+    simulatorRef.current = simulator;
+  }, [simulator]);
 
   // Compute current fingerprint to check if prediction is still valid
   const currentFingerprint = useMemo(
@@ -430,6 +400,10 @@ function App() {
               simulationState={simulator.simulationState}
               onSimulationStep={simulator.step}
               onSimulationReset={simulator.reset}
+              isPlaying={simulator.isPlaying}
+              onPlay={simulator.play}
+              onStop={simulator.stop}
+              onTickDurationChange={simulator.setTickDuration}
             />
           </div>
         )}
@@ -451,6 +425,7 @@ function App() {
               onNodesUpdate={handleNodesUpdate}
               onEdgesUpdate={handleEdgesUpdate}
               highlightData={validPrediction}
+              isPlaying={simulator.isPlaying}
             />
           </div>
           <div className="right-panel-container">

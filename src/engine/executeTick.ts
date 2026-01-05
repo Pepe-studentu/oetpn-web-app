@@ -204,24 +204,16 @@ function processNetworkMessages(
         return;
       }
 
-      // Capacity check
-      if (
-        targetPlace.capacity !== undefined &&
-        targetPlace.tokens.length >= targetPlace.capacity
-      ) {
-        logMessage(
-          logs,
-          tick,
-          'warning',
-          'network',
-          `${msg.targetPlace} at capacity, rejecting token`
-        );
-        return;
-      }
-
-      // Add token
+      // Add token with FIFO overflow handling
       const token: Token = { type: msg.dataType as any, value: msg.data };
       targetPlace.tokens.push(token);
+
+      // FIFO overflow: If capacity exceeded, remove oldest tokens first
+      if (targetPlace.capacity !== undefined && targetPlace.tokens.length > targetPlace.capacity) {
+        const overflow = targetPlace.tokens.length - targetPlace.capacity;
+        targetPlace.tokens.splice(0, overflow);
+      }
+
       targetPlace.count = targetPlace.tokens.length;
 
       logMessage(
