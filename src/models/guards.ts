@@ -123,7 +123,7 @@ export interface Condition {
 /**
  * Available activation operation types
  */
-export type ActivationType = 'Move' | 'Copy' | 'Clear' | 'Add' | 'Sub' | 'SendOverNetwork';
+export type ActivationType = 'Move' | 'Copy' | 'Clear' | 'Add' | 'Sub' | 'SendOverNetwork' | 'ConsumeInput';
 
 /**
  * Reference to an input place
@@ -202,6 +202,16 @@ export interface SendOverNetworkActivation extends BaseActivation {
 }
 
 /**
+ * ConsumeInput Activation: ConsumeInput(Input1)
+ * Consumes (removes) tokens from the specified input place without producing any output.
+ * Simple one-to-nothing operation for cleaning up input tokens.
+ */
+export interface ConsumeInputActivation extends BaseActivation {
+  type: 'ConsumeInput';
+  input: InputReference;
+}
+
+/**
  * Union type for all activation types
  */
 export type Activation =
@@ -209,7 +219,8 @@ export type Activation =
   | CopyActivation
   | ClearActivation
   | ArithmeticActivation
-  | SendOverNetworkActivation;
+  | SendOverNetworkActivation
+  | ConsumeInputActivation;
 
 // ============================================================================
 // Guard Definition
@@ -323,7 +334,7 @@ export function getConsumedInputs(guard: Guard): Set<number> {
   const consumed = new Set<number>();
 
   guard.activations.forEach((activation) => {
-    if (activation.type === 'Move' || activation.type === 'SendOverNetwork') {
+    if (activation.type === 'Move' || activation.type === 'SendOverNetwork' || activation.type === 'ConsumeInput') {
       // These consume their input
       consumed.add((activation as any).input.number);
     } else if (activation.type === 'Add' || activation.type === 'Sub') {

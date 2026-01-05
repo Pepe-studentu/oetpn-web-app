@@ -274,12 +274,6 @@ function App() {
 
   // Load handler
   const handleLoad = useCallback(() => {
-    if (hasUnsavedChanges) {
-      if (!confirm('You have unsaved changes. Load anyway?')) {
-        return;
-      }
-    }
-
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.oetpn.json';

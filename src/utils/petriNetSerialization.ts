@@ -45,6 +45,7 @@ export function reactFlowToPetriNet(
         position: { x: node.position.x, y: node.position.y },
         delay: data.delay,
         isAsync: data.isAsync,
+        externalDelay: data.externalDelay,
         tags: data.tags,
         rotation: data.rotation,
         guards: data.guards || [], // Include guards
@@ -112,6 +113,7 @@ export function petriNetToReactFlow(net: PetriNet): {
       name: transition.name,
       delay: transition.delay,
       isAsync: transition.isAsync,
+      externalDelay: transition.externalDelay,
       tags: transition.tags,
       rotation: transition.rotation,
       guards: transition.guards || [], // Include guards (AST will be reparsed on demand)
@@ -170,5 +172,14 @@ export function deserializeNet(json: string): PetriNet {
     throw new Error('Invalid PetriNet format');
   }
 
-  return parsed.net as PetriNet;
+  const net = parsed.net as PetriNet;
+
+  // Ensure backwards compatibility: add externalDelay if missing
+  (net.transitions as any[]).forEach((t) => {
+    if (!('externalDelay' in t)) {
+      t.externalDelay = false;
+    }
+  });
+
+  return net;
 }

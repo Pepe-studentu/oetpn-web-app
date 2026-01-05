@@ -144,6 +144,17 @@ function validateActivation(
       }
       break;
 
+    case 'ConsumeInput':
+      // Validate input reference
+      const consumeInputRef = activation.input;
+      if (consumeInputRef.number < 1 || consumeInputRef.number > inputCount) {
+        errors.push({
+          ...errorContext,
+          message: `ConsumeInput: Input${consumeInputRef.number} invalid (transition ${transition.name} has ${inputCount} inputs)`,
+        });
+      }
+      break;
+
     case 'Add':
     case 'Sub':
       // Validate sufficient inputs

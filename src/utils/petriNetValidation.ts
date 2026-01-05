@@ -95,6 +95,38 @@ export function validatePetriNet(net: PetriNet): ValidationError[] {
       });
     }
 
+    // Validate external delay configuration
+    if (transition.externalDelay) {
+      // Find input arcs to this transition
+      const inputArcs = net.arcs
+        .filter((arc) => arc.to === transition.id)
+        .sort((a, b) => a.priority - b.priority);
+
+      // Check if Input1 (first arc by priority) exists
+      if (inputArcs.length === 0) {
+        errors.push({
+          field: `transitions.${transition.id}.externalDelay`,
+          message: `Transition ${transition.name} has external delay enabled but no input arcs. At least Input1 must be connected.`,
+        });
+      } else {
+        // Check if Input1 is an integer type
+        const input1Arc = inputArcs[0];
+        const input1Place = net.places.find((p) => p.id === input1Arc.from);
+
+        if (!input1Place) {
+          errors.push({
+            field: `transitions.${transition.id}.externalDelay`,
+            message: `Transition ${transition.name} has external delay enabled but Input1 place not found.`,
+          });
+        } else if (input1Place.type !== 'integer') {
+          errors.push({
+            field: `transitions.${transition.id}.externalDelay`,
+            message: `Transition ${transition.name} has external delay enabled but Input1 (${input1Place.name}) is type '${input1Place.type}', not 'integer'.`,
+          });
+        }
+      }
+    }
+
     // Validate rotation
     if (![0, 45, 90, 135, 180, 225, 270, 315].includes(transition.rotation)) {
       errors.push({

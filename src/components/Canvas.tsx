@@ -6,7 +6,6 @@ import ReactFlow, {
   useEdgesState,
   Background,
   Controls,
-  MiniMap,
   useReactFlow,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
@@ -380,6 +379,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
           name: getNextTransitionName(),
           delay: 0,
           isAsync: false,
+          externalDelay: false,
           tags: [],
           rotation: 0, // Default vertical orientation
           guards: [], // Initialize with no guards; user adds guards via UI
@@ -791,7 +791,6 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
       >
         <Background />
         <Controls />
-        <MiniMap />
         <CursorPreview
           mode={addMode}
           connectionMode={connectionMode}

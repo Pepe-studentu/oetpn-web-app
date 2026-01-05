@@ -8,6 +8,7 @@ import type {
   ClearActivation,
   ArithmeticActivation,
   SendOverNetworkActivation,
+  ConsumeInputActivation,
 } from '../../models/guards';
 import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import InputSelector from './InputSelector';
@@ -44,9 +45,9 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     activation?.type || 'Move'
   );
 
-  // Move/Copy state
+  // Move/Copy/ConsumeInput state
   const [input, setInput] = useState<InputReference>(
-    activation && (activation.type === 'Move' || activation.type === 'Copy')
+    activation && (activation.type === 'Move' || activation.type === 'Copy' || activation.type === 'ConsumeInput')
       ? activation.input
       : { type: 'input', number: 1, tokenIndex: 0 }
   );
@@ -120,7 +121,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     const newErrors: string[] = [];
 
     // Validation based on type
-    if (type === 'Move' || type === 'Copy') {
+    if (type === 'Move' || type === 'Copy' || type === 'ConsumeInput') {
       if (input.number < 1 || input.number > inputCount) {
         newErrors.push(`Input number must be between 1 and ${inputCount}`);
       }
@@ -220,6 +221,14 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           targetPlace: targetPlace.trim(),
         } as SendOverNetworkActivation;
         break;
+
+      case 'ConsumeInput':
+        newActivation = {
+          id,
+          type: 'ConsumeInput',
+          input,
+        } as ConsumeInputActivation;
+        break;
     }
 
     onSave(newActivation);
@@ -240,6 +249,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           <option value="Move">Move</option>
           <option value="Copy">Copy</option>
           <option value="Clear">Clear</option>
+          <option value="ConsumeInput">ConsumeInput</option>
           {hasNumericInputs && <option value="Add">Add</option>}
           {hasNumericInputs && <option value="Sub">Sub</option>}
           <option value="SendOverNetwork">SendOverNetwork</option>
@@ -249,8 +259,8 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
         )}
       </div>
 
-      {/* Move/Copy Fields */}
-      {(type === 'Move' || type === 'Copy') && (
+      {/* Move/Copy/ConsumeInput Fields */}
+      {(type === 'Move' || type === 'Copy' || type === 'ConsumeInput') && (
         <>
           <div className="form-field">
             <label>Input:</label>
@@ -258,7 +268,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
               inputRef={input}
               onChange={setInput}
               inputCount={inputCount}
-              showTokenIndex={true}
+              showTokenIndex={type !== 'ConsumeInput'}
               requireTokenIndex={false}
               inputPlaces={inputPlaces}
             />
@@ -371,6 +381,8 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
       <div className="info-message">
         {type === 'Clear'
           ? 'Outputs to: All output places'
+          : type === 'ConsumeInput'
+          ? 'Outputs to: None (tokens are consumed from input, no output)'
           : type === 'SendOverNetwork'
           ? 'Outputs to: Network (tokens consumed locally)'
           : (type === 'Add' || type === 'Sub')

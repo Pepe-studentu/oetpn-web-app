@@ -21,6 +21,7 @@ import type {
   ClearActivation,
   ArithmeticActivation,
   SendOverNetworkActivation,
+  ConsumeInputActivation,
 } from '../models/guards';
 import type { Token } from '../types';
 import type { NetworkMessage } from '../hooks/useBroadcastChannel';
@@ -69,6 +70,9 @@ export function executeActivation(
         inputs,
         context
       );
+      break;
+    case 'ConsumeInput':
+      executeConsumeInput(activation as ConsumeInputActivation, inputs);
       break;
     default:
       throw new Error(`Unknown activation type: ${(activation as any).type}`);
@@ -482,6 +486,45 @@ function executeSendOverNetwork(
   });
 
   // Tokens consumed (already removed via splice)
+}
+
+/**
+ * ConsumeInput: Consume (remove) tokens from input without producing any output
+ *
+ * Simple operation for cleaning up input tokens.
+ * Tokens are permanently removed from the input place.
+ */
+function executeConsumeInput(
+  activation: ConsumeInputActivation,
+  inputs: any[]
+): void {
+  const inputIndex = activation.input.number - 1;
+
+  if (inputIndex < 0 || inputIndex >= inputs.length) {
+    throw new Error(
+      `Invalid input reference: Input${activation.input.number} (have ${inputs.length} inputs)`
+    );
+  }
+
+  const inputPlace = inputs[inputIndex];
+
+  // Remove tokens from input
+  if (activation.input.tokenIndex !== undefined) {
+    // Remove specific token
+    const tokenIndex = activation.input.tokenIndex;
+    if (tokenIndex < 0 || tokenIndex >= inputPlace.tokens.length) {
+      throw new Error(
+        `Cannot access token [${tokenIndex}] in ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
+      );
+    }
+    inputPlace.tokens.splice(tokenIndex, 1);
+  } else {
+    // Remove all tokens
+    inputPlace.tokens = [];
+  }
+
+  // Update input place count
+  inputPlace.count = inputPlace.tokens.length;
 }
 
 /**

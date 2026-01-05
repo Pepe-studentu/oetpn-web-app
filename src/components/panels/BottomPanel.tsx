@@ -60,9 +60,6 @@ const BottomPanel: React.FC<BottomPanelProps> = ({ logs, currentTick }) => {
               <span style={{ color: '#1976d2', fontWeight: 'bold', marginRight: '8px' }}>
                 [Tick {log.tick}]
               </span>
-              <span style={{ color: '#666', marginRight: '8px' }}>
-                {log.category}:
-              </span>
               <span>{log.message}</span>
               {log.details && (
                 <span style={{ color: '#999', marginLeft: '8px', fontSize: '11px' }}>

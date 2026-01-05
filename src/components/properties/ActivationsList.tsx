@@ -48,6 +48,15 @@ function formatActivation(activation: Activation, inputPlaces: InputPlaceInfo[])
     case 'Clear':
       return 'Clear() → All outputs';
 
+    case 'ConsumeInput': {
+      const placeName = getPlaceName(activation.input.number);
+      const idx =
+        activation.input.tokenIndex !== undefined
+          ? `[${activation.input.tokenIndex}]`
+          : '';
+      return `ConsumeInput(${placeName}${idx}) → (no output)`;
+    }
+
     case 'Add': {
       const inputs = activation.inputs
         .map((inp) => `${getPlaceName(inp.number)}[${inp.tokenIndex ?? 0}]`)

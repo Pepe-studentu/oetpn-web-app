@@ -115,11 +115,12 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
       <div className="property-field-inline">
         <label>Delay:</label>
         <input
-          type="number"
-          min="0"
+          type="text"
           value={localDelay}
           onChange={(e) => setLocalDelay(e.target.value)}
           onBlur={handleDelayBlur}
+          placeholder="0"
+          disabled={node.data.externalDelay}
         />
       </div>
 
@@ -132,6 +133,18 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
             onChange={(e) => handleChange('isAsync', e.target.checked)}
           />
           Async
+        </label>
+      </div>
+
+      {/* External Delay Checkbox */}
+      <div className="property-field checkbox">
+        <label>
+          <input
+            type="checkbox"
+            checked={node.data.externalDelay || false}
+            onChange={(e) => handleChange('externalDelay', e.target.checked)}
+          />
+          Source delay from Input1[0]
         </label>
       </div>
 

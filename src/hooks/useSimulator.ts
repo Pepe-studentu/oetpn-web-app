@@ -151,7 +151,7 @@ export function useSimulator(
       currentTick: output.currentTick,
       executionList: output.executionList,
       networkMessageQueue: output.networkMessageQueue,
-      logs: output.logs,
+      logs: [...simulationState.logs, ...output.logs],
       tickDuration: simulationState.tickDuration,
     });
 

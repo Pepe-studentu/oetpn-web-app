@@ -373,7 +373,8 @@ export function validateActivations(
 
     switch (activation.type) {
       case 'Move':
-      case 'Copy': {
+      case 'Copy':
+      case 'ConsumeInput': {
         // These operations reference an input
         const inputRef = activation.input;
 

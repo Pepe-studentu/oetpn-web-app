@@ -38,6 +38,7 @@ export interface TransitionData {
   name: string;
   delay: number;
   isAsync: boolean;
+  externalDelay: boolean; // If true, delay is sourced from Input1[0]
   tags: string[];
   rotation: number; // Rotation in degrees: 0-315 in 45° increments, default 0 (vertical)
   guards: import('./models/guards').Guard[]; // Guard mappings (condition → activations)

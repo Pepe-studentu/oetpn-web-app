@@ -306,14 +306,23 @@ function checkAllTransitions(
     const result = checkTransition(transition, edges, updatedPlaces, updatedExecutionList);
 
     if (result) {
-      if (transition.delay === 0) {
+      // Resolve the actual delay (fixed or external)
+      const { delay: resolvedDelay, logs: delayLogs } = resolveDelay(
+        transition,
+        edges,
+        updatedPlaces,
+        tick
+      );
+      logs.push(...delayLogs);
+
+      if (resolvedDelay === 0) {
         // No delay: Book tokens immediately and consume from places
         const entry = bookTokens(
           transition.id,
           transition.name,
           result.guard,
           result.inputs,
-          transition.delay
+          resolvedDelay
         );
 
         // Consume tokens from places (non-constant only)
@@ -341,7 +350,7 @@ function checkAllTransitions(
           transitionId: transition.id,
           transitionName: transition.name,
           guardId: result.guard.id,
-          remainingDelay: transition.delay,
+          remainingDelay: resolvedDelay,
           tempMarking: new Map(), // Empty - non-booking mode
           inputPlaceIds: result.inputs.map(p => p.id),
         };
@@ -353,7 +362,7 @@ function checkAllTransitions(
           tick,
           'info',
           'transition',
-          `${transition.name}: Scheduled with delay=${transition.delay} (tokens not yet consumed)`
+          `${transition.name}: Scheduled with delay=${resolvedDelay}`
         );
       }
     }
@@ -701,6 +710,98 @@ function deepClonePlaces(places: PlaceData[]): PlaceData[] {
     tokens: place.tokens.map((t) => ({ ...t })),
     initialTokens: place.initialTokens.map((t) => ({ ...t })),
   }));
+}
+
+/**
+ * Resolve the actual delay for a transition
+ * 
+ * If externalDelay is true, reads the delay value from Input1[0]
+ * Otherwise, returns the fixed transition.delay
+ * 
+ * Returns { delay, logs } where logs contains any warnings/errors encountered
+ */
+function resolveDelay(
+  transition: TransitionData,
+  edges: ArcData[],
+  places: PlaceData[],
+  tick: number
+): { delay: number; logs: LogEntry[] } {
+  const logs: LogEntry[] = [];
+
+  if (!transition.externalDelay) {
+    return { delay: transition.delay, logs };
+  }
+
+  // Find the input place with priority 1 (Input1)
+  const input1Arc = edges
+    .filter((e) => e.target === transition.id)
+    .sort((a, b) => a.priority - b.priority)[0]; // First arc (priority 1)
+
+  if (!input1Arc) {
+    logMessage(
+      logs,
+      tick,
+      'error',
+      'transition',
+      `${transition.name}: External delay enabled but no Input1 found. Using delay=0.`
+    );
+    return { delay: 0, logs };
+  }
+
+  const input1Place = places.find((p) => p.id === input1Arc.source);
+
+  if (!input1Place) {
+    logMessage(
+      logs,
+      tick,
+      'error',
+      'transition',
+      `${transition.name}: Input1 place not found. Using delay=0.`
+    );
+    return { delay: 0, logs };
+  }
+
+  // Get token at index 0
+  const token = input1Place.tokens[0];
+
+  if (!token) {
+    logMessage(
+      logs,
+      tick,
+      'error',
+      'transition',
+      `${transition.name}: Input1[0] has no token. Using delay=0.`
+    );
+    return { delay: 0, logs };
+  }
+
+  // Extract numeric value
+  if (token.type !== 'integer' && token.type !== 'float') {
+    logMessage(
+      logs,
+      tick,
+      'error',
+      'transition',
+      `${transition.name}: Input1[0] is not numeric (type: ${token.type}). Using delay=0.`
+    );
+    return { delay: 0, logs };
+  }
+
+  let delay = token.value as number;
+
+  // Clamp to 0 and warn if negative
+  if (delay < 0) {
+    logMessage(
+      logs,
+      tick,
+      'warning',
+      'transition',
+      `${transition.name}: Input1[0] has negative delay (${delay}). Clamped to 0.`
+    );
+    delay = 0;
+  }
+
+  return { delay, logs };
 }
 
 /**
