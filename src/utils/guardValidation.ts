@@ -157,6 +157,7 @@ function validateActivation(
 
     case 'Add':
     case 'Sub':
+    case 'Multiply':
       // Validate sufficient inputs
       if (activation.inputs.length < 2) {
         errors.push({

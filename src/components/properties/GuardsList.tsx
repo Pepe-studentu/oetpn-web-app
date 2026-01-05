@@ -67,6 +67,13 @@ function formatActivation(activation: Activation, inputPlaces: InputPlaceInfo[])
       return `Sub(${inputs}) → Output1`;
     }
 
+    case 'Multiply': {
+      const inputs = activation.inputs
+        .map((inp) => `${getPlaceName(inp.number)}[${inp.tokenIndex ?? 0}]`)
+        .join(', ');
+      return `Multiply(${inputs}) → Output1`;
+    }
+
     case 'SendOverNetwork': {
       const placeName = getPlaceName(activation.input.number);
       const idx =

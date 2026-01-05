@@ -138,15 +138,17 @@ function getInputArcs(transitionId: string, edges: ArcData[]): ArcData[] {
 }
 
 /**
- * Get output arcs for a transition
+ * Get output arcs for a transition, sorted by priority (ascending)
  *
  * Output arcs: Transition → Place
- * Note: Output arcs don't have priority numbers in DOMAIN_LOGIC.md
+ * Priority determines output numbering: Output1, Output2, etc.
  */
 function getOutputArcs(transitionId: string, edges: ArcData[]): ArcData[] {
-  return edges.filter(
-    (e) => e.sourceType === 'transition' && e.source === transitionId
-  );
+  return edges
+    .filter(
+      (e) => e.sourceType === 'transition' && e.source === transitionId
+    )
+    .sort((a, b) => a.priority - b.priority);
 }
 
 /**

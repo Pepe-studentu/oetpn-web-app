@@ -402,7 +402,8 @@ export function validateActivations(
       }
 
       case 'Add':
-      case 'Sub': {
+      case 'Sub':
+      case 'Multiply': {
         // These operations reference multiple input places and perform math on them
         const inputRefs = activation.inputs;
 
@@ -432,7 +433,7 @@ export function validateActivations(
             const placeInfo = inputMap.get(inputRef.number);
             if (placeInfo && placeInfo.placeType !== 'integer' && placeInfo.placeType !== 'float') {
               errors.push({
-                message: `${activationLabel} (${activation.type}): Input${inputRef.number} (${placeInfo.placeName}) in operand ${idx + 1} is type '${placeInfo.placeType}'. Add/Sub require numeric places.`,
+                message: `${activationLabel} (${activation.type}): Input${inputRef.number} (${placeInfo.placeName}) in operand ${idx + 1} is type '${placeInfo.placeType}'. Add/Sub/Multiply require numeric places.`,
               });
             }
           }

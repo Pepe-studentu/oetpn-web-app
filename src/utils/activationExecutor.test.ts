@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { executeActivation } from './activationExecutor';
+import {
+  executeActivation,
+  createInputSnapshot,
+  applyConsumption,
+} from './activationExecutor';
 import {
   createFloatPlace,
   createIntegerPlace,
@@ -12,6 +16,23 @@ import type {
   ClearActivation,
   ArithmeticActivation,
 } from '../models/guards';
+import type { Activation } from '../models/guards';
+import type { ExecutionContext } from './activationExecutor';
+
+/**
+ * Helper function to execute activations in tests.
+ * Creates snapshot, executes, and applies consumption in one call.
+ */
+function runActivation(
+  activation: Activation,
+  inputs: any[],
+  outputs: any[],
+  context?: ExecutionContext
+): void {
+  const snapshot = createInputSnapshot(inputs);
+  executeActivation(activation, snapshot, outputs, context);
+  applyConsumption(snapshot);
+}
 
 describe('Activation Executor', () => {
   describe('Move Operation', () => {
@@ -25,7 +46,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       expect(output.tokens).toHaveLength(3);
       expect(output.count).toBe(3);
@@ -44,7 +65,7 @@ describe('Activation Executor', () => {
         count: 2,
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       expect(output.tokens).toHaveLength(2);
       expect(input.tokens).toHaveLength(1); // One remains
@@ -62,7 +83,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output1, output2]);
+      runActivation(activation, [input], [output1, output2]);
 
       expect(output1.tokens).toHaveLength(2);
       expect(output2.tokens).toHaveLength(2);
@@ -85,7 +106,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       expect(output.tokens).toHaveLength(2);
       expect(output.tokens[0].value.model).toBe('CarA');
@@ -103,7 +124,7 @@ describe('Activation Executor', () => {
         count: 5,
       };
 
-      expect(() => executeActivation(activation, [input], [output])).toThrow(
+      expect(() => runActivation(activation, [input], [output])).toThrow(
         /Cannot move 5 tokens/
       );
     });
@@ -118,7 +139,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 2 }, // Only 1 input exists
       };
 
-      expect(() => executeActivation(activation, [input], [output])).toThrow(
+      expect(() => runActivation(activation, [input], [output])).toThrow(
         /Invalid input reference/
       );
     });
@@ -135,7 +156,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       // Started with 3, added 3 = 6 total, capacity 5 → oldest removed
       expect(output.tokens).toHaveLength(5);
@@ -155,7 +176,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       expect(output.tokens).toHaveLength(1);
       expect(output.count).toBe(1);
@@ -175,7 +196,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output1, output2]);
+      runActivation(activation, [input], [output1, output2]);
 
       // Output1: had 2, added 2 = 4, capacity 3 → oldest removed
       expect(output1.tokens).toHaveLength(3);
@@ -199,7 +220,7 @@ describe('Activation Executor', () => {
         count: 2, // Move only first 2
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       // First 2 moved to output
       expect(output.tokens).toHaveLength(2);
@@ -233,7 +254,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       // Started with 3, added 3 = 6 total, capacity 5 → oldest removed
       expect(output.tokens).toHaveLength(5);
@@ -253,7 +274,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       expect(output.tokens).toHaveLength(4);
       expect(output.count).toBe(4);
@@ -274,7 +295,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       // No capacity limit, all tokens preserved
       expect(output.tokens).toHaveLength(6);
@@ -295,7 +316,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       expect(input.tokens).toHaveLength(2); // Unchanged
       expect(input.count).toBe(2);
@@ -314,7 +335,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output1, output2]);
+      runActivation(activation, [input], [output1, output2]);
 
       expect(input.tokens).toHaveLength(1); // Unchanged
       expect(output1.tokens).toHaveLength(1);
@@ -332,7 +353,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       // Modify output token to verify it's a clone
       output.tokens[0].value.model = 'Modified';
@@ -350,7 +371,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 3 },
       };
 
-      expect(() => executeActivation(activation, [input], [output])).toThrow(
+      expect(() => runActivation(activation, [input], [output])).toThrow(
         /Invalid input reference/
       );
     });
@@ -366,7 +387,7 @@ describe('Activation Executor', () => {
         type: 'Clear',
       };
 
-      executeActivation(activation, [], [output1, output2]);
+      runActivation(activation, [], [output1, output2]);
 
       expect(output1.tokens).toHaveLength(0);
       expect(output1.count).toBe(0);
@@ -382,7 +403,7 @@ describe('Activation Executor', () => {
         type: 'Clear',
       };
 
-      expect(() => executeActivation(activation, [], [output])).not.toThrow();
+      expect(() => runActivation(activation, [], [output])).not.toThrow();
       expect(output.tokens).toHaveLength(0);
     });
 
@@ -394,7 +415,7 @@ describe('Activation Executor', () => {
         type: 'Clear',
       };
 
-      executeActivation(activation, [], [output]);
+      runActivation(activation, [], [output]);
 
       expect(output.tokens).toHaveLength(0);
     });
@@ -415,7 +436,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      executeActivation(activation, [input1, input2], [output]);
+      runActivation(activation, [input1, input2], [output]);
 
       expect(output.tokens).toHaveLength(1);
       expect(output.tokens[0].value).toBe(15.0);
@@ -437,7 +458,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      executeActivation(activation, [input1, input2, input3], [output]);
+      runActivation(activation, [input1, input2, input3], [output]);
 
       expect(output.tokens[0].value).toBe(17.5);
     });
@@ -456,7 +477,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      executeActivation(activation, [input1, input2], [output]);
+      runActivation(activation, [input1, input2], [output]);
 
       expect(output.tokens[0].value).toBe(15);
       expect(output.tokens[0].type).toBe('integer');
@@ -472,7 +493,7 @@ describe('Activation Executor', () => {
         inputs: [{ type: 'input', number: 1, tokenIndex: 0 }],
       };
 
-      expect(() => executeActivation(activation, [input1], [output])).toThrow(
+      expect(() => runActivation(activation, [input1], [output])).toThrow(
         /requires at least 2 inputs/
       );
     });
@@ -491,7 +512,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      expect(() => executeActivation(activation, [input1, input2], [output])).toThrow(
+      expect(() => runActivation(activation, [input1, input2], [output])).toThrow(
         /requires numeric tokens/
       );
     });
@@ -509,7 +530,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      expect(() => executeActivation(activation, [input1, input2], [])).toThrow(
+      expect(() => runActivation(activation, [input1, input2], [])).toThrow(
         /requires at least one output/
       );
     });
@@ -530,7 +551,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      executeActivation(activation, [input1, input2], [output]);
+      runActivation(activation, [input1, input2], [output]);
 
       expect(output.tokens).toHaveLength(1);
       expect(output.tokens[0].value).toBe(5.5);
@@ -552,7 +573,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      executeActivation(activation, [input1, input2, input3], [output]);
+      runActivation(activation, [input1, input2, input3], [output]);
 
       expect(output.tokens[0].value).toBe(50.0); // 100 - 20 - 30
     });
@@ -571,7 +592,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      executeActivation(activation, [input1, input2], [output]);
+      runActivation(activation, [input1, input2], [output]);
 
       expect(output.tokens[0].value).toBe(-15.0);
     });
@@ -590,7 +611,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      executeActivation(activation, [input1, input2], [output]);
+      runActivation(activation, [input1, input2], [output]);
 
       expect(output.tokens[0].value).toBe(35);
       expect(output.tokens[0].type).toBe('integer');
@@ -606,7 +627,7 @@ describe('Activation Executor', () => {
         inputs: [{ type: 'input', number: 1, tokenIndex: 0 }],
       };
 
-      expect(() => executeActivation(activation, [input1], [output])).toThrow(
+      expect(() => runActivation(activation, [input1], [output])).toThrow(
         /requires at least 2 inputs/
       );
     });
@@ -625,7 +646,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      expect(() => executeActivation(activation, [input1, input2], [output])).toThrow(
+      expect(() => runActivation(activation, [input1, input2], [output])).toThrow(
         /requires numeric tokens/
       );
     });
@@ -641,7 +662,7 @@ describe('Activation Executor', () => {
         type: 'UnknownType',
       } as any;
 
-      expect(() => executeActivation(activation, [input], [output])).toThrow(
+      expect(() => runActivation(activation, [input], [output])).toThrow(
         /Unknown activation type/
       );
     });
@@ -659,7 +680,7 @@ describe('Activation Executor', () => {
         count: undefined, // Move all
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       expect(output.tokens).toHaveLength(2);
       expect(input.tokens).toHaveLength(0);
@@ -675,7 +696,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       expect(output.tokens).toHaveLength(4); // Original 2 + moved 2
       expect(output.tokens[2].value).toBe(3.0);
@@ -692,7 +713,7 @@ describe('Activation Executor', () => {
         input: { type: 'input', number: 1 },
       };
 
-      executeActivation(activation, [input], [output]);
+      runActivation(activation, [input], [output]);
 
       expect(output.tokens).toHaveLength(3); // Original 2 + copied 1
     });
@@ -711,7 +732,7 @@ describe('Activation Executor', () => {
         ],
       };
 
-      executeActivation(activation, [input1, input2], [output]);
+      runActivation(activation, [input1, input2], [output]);
 
       expect(output.tokens[0].value).toBe(5.0);
     });
@@ -730,9 +751,180 @@ describe('Activation Executor', () => {
         ],
       };
 
-      executeActivation(activation, [input1, input2], [output]);
+      runActivation(activation, [input1, input2], [output]);
 
       expect(output.tokens[0].value).toBe(0.0);
+    });
+  });
+
+  describe('Output Selection', () => {
+    it('should move to specific outputs when outputs array specified', () => {
+      const input = createFloatPlace('p1', 'Input', [1.0, 2.0]);
+      const output1 = createFloatPlace('p2', 'Output1', []);
+      const output2 = createFloatPlace('p3', 'Output2', []);
+      const output3 = createFloatPlace('p4', 'Output3', []);
+
+      const activation: MoveActivation = {
+        id: 'act-1',
+        type: 'Move',
+        input: { type: 'input', number: 1 },
+        outputs: [1, 3], // Only output 1 and 3
+      };
+
+      runActivation(activation, [input], [output1, output2, output3]);
+
+      expect(output1.tokens).toHaveLength(2);
+      expect(output2.tokens).toHaveLength(0); // Skipped
+      expect(output3.tokens).toHaveLength(2);
+      expect(input.tokens).toHaveLength(0);
+    });
+
+    it('should copy to specific outputs when outputs array specified', () => {
+      const input = createFloatPlace('p1', 'Input', [1.0]);
+      const output1 = createFloatPlace('p2', 'Output1', []);
+      const output2 = createFloatPlace('p3', 'Output2', []);
+
+      const activation: CopyActivation = {
+        id: 'act-1',
+        type: 'Copy',
+        input: { type: 'input', number: 1 },
+        outputs: [2], // Only output 2
+      };
+
+      runActivation(activation, [input], [output1, output2]);
+
+      expect(output1.tokens).toHaveLength(0); // Skipped
+      expect(output2.tokens).toHaveLength(1);
+      expect(input.tokens).toHaveLength(1); // Copy doesn't consume
+    });
+
+    it('should send to all outputs when outputs is undefined', () => {
+      const input = createFloatPlace('p1', 'Input', [1.0]);
+      const output1 = createFloatPlace('p2', 'Output1', []);
+      const output2 = createFloatPlace('p3', 'Output2', []);
+
+      const activation: MoveActivation = {
+        id: 'act-1',
+        type: 'Move',
+        input: { type: 'input', number: 1 },
+        // outputs not specified - defaults to all
+      };
+
+      runActivation(activation, [input], [output1, output2]);
+
+      expect(output1.tokens).toHaveLength(1);
+      expect(output2.tokens).toHaveLength(1);
+    });
+
+    it('should ignore invalid output numbers', () => {
+      const input = createFloatPlace('p1', 'Input', [1.0]);
+      const output1 = createFloatPlace('p2', 'Output1', []);
+
+      const activation: MoveActivation = {
+        id: 'act-1',
+        type: 'Move',
+        input: { type: 'input', number: 1 },
+        outputs: [1, 5, 10], // 5 and 10 don't exist
+      };
+
+      runActivation(activation, [input], [output1]);
+
+      expect(output1.tokens).toHaveLength(1); // Only valid output receives token
+    });
+  });
+
+  describe('Snapshot-Based Execution (Multiple Activations Same Token)', () => {
+    it('should allow multiple activations to read same token', () => {
+      const input = createFloatPlace('p1', 'Input', [10.0]);
+      const output1 = createFloatPlace('p2', 'Output1', []);
+      const output2 = createFloatPlace('p3', 'Output2', []);
+
+      // Simulate two activations both accessing Input1[0]
+      const snapshot = createInputSnapshot([input]);
+
+      // First activation: Copy to output1
+      const copyActivation: CopyActivation = {
+        id: 'act-1',
+        type: 'Copy',
+        input: { type: 'input', number: 1, tokenIndex: 0 },
+        outputs: [1],
+      };
+      executeActivation(copyActivation, snapshot, [output1, output2]);
+
+      // Second activation: Copy to output2 (same token!)
+      const copyActivation2: CopyActivation = {
+        id: 'act-2',
+        type: 'Copy',
+        input: { type: 'input', number: 1, tokenIndex: 0 },
+        outputs: [2],
+      };
+      executeActivation(copyActivation2, snapshot, [output1, output2]);
+
+      applyConsumption(snapshot);
+
+      // Both outputs should have received the same token
+      expect(output1.tokens).toHaveLength(1);
+      expect(output1.tokens[0].value).toBe(10.0);
+      expect(output2.tokens).toHaveLength(1);
+      expect(output2.tokens[0].value).toBe(10.0);
+      // Copy doesn't consume, so input unchanged
+      expect(input.tokens).toHaveLength(1);
+    });
+
+    it('should consume token only once even if marked by multiple activations', () => {
+      const input = createFloatPlace('p1', 'Input', [5.0, 10.0]);
+      const output = createFloatPlace('p2', 'Output', []);
+
+      const snapshot = createInputSnapshot([input]);
+
+      // Two Move activations targeting same token
+      const move1: MoveActivation = {
+        id: 'act-1',
+        type: 'Move',
+        input: { type: 'input', number: 1, tokenIndex: 0 },
+        outputs: [1],
+      };
+      const move2: MoveActivation = {
+        id: 'act-2',
+        type: 'Move',
+        input: { type: 'input', number: 1, tokenIndex: 0 }, // Same token!
+        outputs: [1],
+      };
+
+      executeActivation(move1, snapshot, [output]);
+      executeActivation(move2, snapshot, [output]);
+
+      applyConsumption(snapshot);
+
+      // Token consumed only once, but both activations output it
+      expect(output.tokens).toHaveLength(2);
+      expect(output.tokens[0].value).toBe(5.0);
+      expect(output.tokens[1].value).toBe(5.0);
+      // Only first token consumed (index 0)
+      expect(input.tokens).toHaveLength(1);
+      expect(input.tokens[0].value).toBe(10.0);
+    });
+
+    it('should allow Add to use same token twice (e.g., x + x = 2x)', () => {
+      const input = createFloatPlace('p1', 'Input', [7.0]);
+      const output = createFloatPlace('p2', 'Output', []);
+
+      const activation: ArithmeticActivation = {
+        id: 'act-1',
+        type: 'Add',
+        inputs: [
+          { type: 'input', number: 1, tokenIndex: 0 },
+          { type: 'input', number: 1, tokenIndex: 0 }, // Same token twice!
+        ],
+      };
+
+      runActivation(activation, [input], [output]);
+
+      // 7 + 7 = 14
+      expect(output.tokens).toHaveLength(1);
+      expect(output.tokens[0].value).toBe(14.0);
+      // Token consumed only once (not twice)
+      expect(input.tokens).toHaveLength(0);
     });
   });
 });

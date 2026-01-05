@@ -2,23 +2,34 @@
  * Activation Executor for OETPN Guards
  *
  * Executes activation operations when guard conditions are met.
+ * 
+ * SNAPSHOT-BASED EXECUTION:
+ * All activations read from a frozen snapshot of the input state.
+ * This ensures multiple activations accessing the same token get consistent values.
+ * Token consumption is tracked via a marker set, not immediate mutation.
+ * 
  * Supports:
- * - Move: Remove tokens from input, clone to ALL outputs (with FIFO overflow)
- * - Copy: Copy tokens from input to ALL outputs (without removing)
+ * - Move: Remove tokens from input, clone to outputs (with FIFO overflow)
+ * - Copy: Copy tokens from input to outputs (without removing)
  * - Clear: Remove all tokens from ALL outputs
  * - Add: Add values from inputs, output to first output
  * - Sub: Subtract values from inputs, output to first output
+ * - Multiply: Multiply values from inputs, output to first output
+ * - SendOverNetwork: Send tokens to another Petri net
+ * - ConsumeInput: Remove tokens from input without producing output
+ *
+ * OUTPUT SELECTION:
+ * Move and Copy support optional `outputs` field to target specific outputs.
+ * If undefined, sends to all outputs (backwards compatible default).
  *
  * FIFO Overflow Semantics:
  * When Move/Copy operations exceed output capacity, oldest tokens are removed first.
- * This supports both "push" (queue) and "write" (latest value) use cases.
  */
 
 import type {
   Activation,
   MoveActivation,
   CopyActivation,
-  ClearActivation,
   ArithmeticActivation,
   SendOverNetworkActivation,
   ConsumeInputActivation,
@@ -35,44 +46,156 @@ export interface ExecutionContext {
 }
 
 /**
- * Execute a single activation operation
+ * Consumption marker: tracks which tokens should be removed after all activations complete
+ * Key format: "inputNumber-tokenIndex" (e.g., "1-0" for Input1[0])
+ */
+export type ConsumptionMarker = Set<string>;
+
+/**
+ * Input snapshot: frozen copy of input state for consistent reading
+ */
+export interface InputSnapshot {
+  /** Original mutable inputs (for restoring unconsumed tokens) */
+  mutableInputs: any[];
+  /** Frozen snapshot for reading (deep cloned) */
+  frozenInputs: any[];
+  /** Consumption markers (accumulated across activations) */
+  consumptionMarker: ConsumptionMarker;
+}
+
+/**
+ * Create a snapshot of inputs for activation execution
+ */
+export function createInputSnapshot(inputs: any[]): InputSnapshot {
+  return {
+    mutableInputs: inputs,
+    frozenInputs: inputs.map((input) => ({
+      ...input,
+      tokens: input.tokens.map(cloneToken),
+    })),
+    consumptionMarker: new Set(),
+  };
+}
+
+/**
+ * Apply consumption markers: remove consumed tokens from mutable inputs
+ * Called after all activations have completed
+ */
+export function applyConsumption(snapshot: InputSnapshot): void {
+  // Group consumption by input index
+  const consumeByInput = new Map<number, number[]>();
+
+  for (const marker of snapshot.consumptionMarker) {
+    const [inputNumStr, tokenIndexStr] = marker.split('-');
+    const inputIndex = parseInt(inputNumStr, 10) - 1; // Convert 1-based to 0-based
+    const tokenIndex = parseInt(tokenIndexStr, 10);
+
+    if (!consumeByInput.has(inputIndex)) {
+      consumeByInput.set(inputIndex, []);
+    }
+    consumeByInput.get(inputIndex)!.push(tokenIndex);
+  }
+
+  // Remove tokens in reverse order within each input to avoid shifting issues
+  for (const [inputIndex, tokenIndices] of consumeByInput) {
+    if (inputIndex >= 0 && inputIndex < snapshot.mutableInputs.length) {
+      const input = snapshot.mutableInputs[inputIndex];
+      // Sort indices in descending order
+      tokenIndices.sort((a, b) => b - a);
+      for (const tokenIndex of tokenIndices) {
+        if (tokenIndex >= 0 && tokenIndex < input.tokens.length) {
+          input.tokens.splice(tokenIndex, 1);
+        }
+      }
+      input.count = input.tokens.length;
+    }
+  }
+}
+
+/**
+ * Mark a token for consumption (will be removed after all activations complete)
+ * Safe to call multiple times for the same token.
+ */
+function markForConsumption(
+  snapshot: InputSnapshot,
+  inputNumber: number,
+  tokenIndex: number
+): void {
+  const key = `${inputNumber}-${tokenIndex}`;
+  snapshot.consumptionMarker.add(key);
+}
+
+/**
+ * Mark all tokens in an input for consumption
+ */
+function markAllForConsumption(
+  snapshot: InputSnapshot,
+  inputNumber: number,
+  tokenCount: number
+): void {
+  for (let i = 0; i < tokenCount; i++) {
+    markForConsumption(snapshot, inputNumber, i);
+  }
+}
+
+/**
+ * Get target outputs based on activation's output selection
+ * If outputs array is specified, filter to only those outputs (by 1-based priority)
+ * If undefined, return all outputs (backwards compatible default)
+ */
+function getTargetOutputs(outputs: any[], outputSelection?: number[]): any[] {
+  if (!outputSelection || outputSelection.length === 0) {
+    // Default: all outputs
+    return outputs;
+  }
+  // Filter to selected outputs (convert 1-based to 0-based)
+  return outputSelection
+    .map((num) => outputs[num - 1])
+    .filter((output) => output !== undefined);
+}
+
+/**
+ * Execute a single activation operation using snapshot-based reading
  *
  * @param activation - The activation to execute
- * @param inputs - Input places (mutable - tokens may be removed)
+ * @param snapshot - Input snapshot (reads from frozen, marks consumption)
  * @param outputs - Output places (mutable - tokens will be added)
  * @param context - Optional execution context (required for SendOverNetwork)
  */
 export function executeActivation(
   activation: Activation,
-  inputs: any[],
+  snapshot: InputSnapshot,
   outputs: any[],
   context?: ExecutionContext
 ): void {
   switch (activation.type) {
     case 'Move':
-      executeMove(activation as MoveActivation, inputs, outputs);
+      executeMove(activation as MoveActivation, snapshot, outputs);
       break;
     case 'Copy':
-      executeCopy(activation as CopyActivation, inputs, outputs);
+      executeCopy(activation as CopyActivation, snapshot, outputs);
       break;
     case 'Clear':
       executeClear(outputs);
       break;
     case 'Add':
-      executeAdd(activation as ArithmeticActivation, inputs, outputs);
+      executeAdd(activation as ArithmeticActivation, snapshot, outputs);
       break;
     case 'Sub':
-      executeSub(activation as ArithmeticActivation, inputs, outputs);
+      executeSub(activation as ArithmeticActivation, snapshot, outputs);
+      break;
+    case 'Multiply':
+      executeMultiply(activation as ArithmeticActivation, snapshot, outputs);
       break;
     case 'SendOverNetwork':
       executeSendOverNetwork(
         activation as SendOverNetworkActivation,
-        inputs,
+        snapshot,
         context
       );
       break;
     case 'ConsumeInput':
-      executeConsumeInput(activation as ConsumeInputActivation, inputs);
+      executeConsumeInput(activation as ConsumeInputActivation, snapshot);
       break;
     default:
       throw new Error(`Unknown activation type: ${(activation as any).type}`);
@@ -80,69 +203,72 @@ export function executeActivation(
 }
 
 /**
- * Move: Remove tokens from input, clone to ALL outputs with FIFO overflow
- *
- * IMPORTANT: Move clones tokens to ALL output places (fundamental Petri net behavior).
+ * Move: Read tokens from frozen input, clone to selected outputs, mark for consumption
  *
  * Features:
- * - Selective consumption: count parameter moves only N tokens, rest stay in input
+ * - Reads from frozen snapshot (consistent view across activations)
+ * - Output selection: targets specific outputs or all (default)
  * - FIFO overflow: When output exceeds capacity, oldest tokens removed first
- * - Use cases:
- *   - Push (cars in queue): Capacity enforced, overflow rejected via FIFO
- *   - Write (sensor values): Capacity=1 keeps only latest value
- *
- * @param activation.count - Optional: move only N tokens (undefined = move all)
+ * - Selective consumption: count parameter moves only N tokens
  */
 function executeMove(
   activation: MoveActivation,
-  inputs: any[],
+  snapshot: InputSnapshot,
   outputs: any[]
 ): void {
-  const inputIndex = activation.input.number - 1;
+  const inputNumber = activation.input.number;
+  const inputIndex = inputNumber - 1;
+  const frozenInputs = snapshot.frozenInputs;
 
-  if (inputIndex < 0 || inputIndex >= inputs.length) {
+  if (inputIndex < 0 || inputIndex >= frozenInputs.length) {
     throw new Error(
-      `Invalid input reference: Input${activation.input.number} (have ${inputs.length} inputs)`
+      `Invalid input reference: Input${inputNumber} (have ${frozenInputs.length} inputs)`
     );
   }
 
-  const inputPlace = inputs[inputIndex];
-  const count = activation.count ?? inputPlace.tokens.length;
+  const inputPlace = frozenInputs[inputIndex];
 
-  if (count > inputPlace.tokens.length) {
-    throw new Error(
-      `Cannot move ${count} tokens from ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
-    );
-  }
-
-  // Handle token index if specified
+  // Determine which tokens to move
   let tokensToMove: Token[];
+  let indicesToConsume: number[];
+
   if (activation.input.tokenIndex !== undefined) {
+    // Move specific token by index
     const tokenIndex = activation.input.tokenIndex;
     if (tokenIndex < 0 || tokenIndex >= inputPlace.tokens.length) {
       throw new Error(
         `Cannot access token [${tokenIndex}] in ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
       );
     }
-    tokensToMove = inputPlace.tokens.splice(tokenIndex, 1);
+    tokensToMove = [inputPlace.tokens[tokenIndex]];
+    indicesToConsume = [tokenIndex];
   } else {
-    // Remove tokens from input (from beginning)
-    tokensToMove = inputPlace.tokens.splice(0, count);
+    // Move count tokens from beginning (or all if count not specified)
+    const count = activation.count ?? inputPlace.tokens.length;
+    if (count > inputPlace.tokens.length) {
+      throw new Error(
+        `Cannot move ${count} tokens from ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
+      );
+    }
+    tokensToMove = inputPlace.tokens.slice(0, count);
+    indicesToConsume = Array.from({ length: count }, (_, i) => i);
   }
 
-  // Update count
-  inputPlace.count = inputPlace.tokens.length;
+  // Mark tokens for consumption
+  indicesToConsume.forEach((idx) => markForConsumption(snapshot, inputNumber, idx));
 
-  // IMPORTANT: Clone tokens to ALL output places
-  // This is fundamental Petri net behavior - one transition can write to multiple places
-  outputs.forEach((output) => {
+  // Get target outputs (filtered or all)
+  const targetOutputs = getTargetOutputs(outputs, activation.outputs);
+
+  // Clone tokens to target outputs
+  targetOutputs.forEach((output) => {
     const clonedTokens = tokensToMove.map(cloneToken);
     output.tokens.push(...clonedTokens);
 
     // FIFO overflow: If capacity exceeded, remove oldest tokens first
     if (output.capacity !== undefined && output.tokens.length > output.capacity) {
       const overflow = output.tokens.length - output.capacity;
-      output.tokens.splice(0, overflow); // Remove oldest (from beginning)
+      output.tokens.splice(0, overflow);
     }
 
     output.count = output.tokens.length;
@@ -150,24 +276,31 @@ function executeMove(
 }
 
 /**
- * Copy: Copy tokens from input to ALL outputs without removing from input
+ * Copy: Read tokens from frozen input, clone to selected outputs (no consumption)
+ *
+ * Features:
+ * - Reads from frozen snapshot (consistent view)
+ * - Output selection: targets specific outputs or all (default)
+ * - Does NOT consume tokens (they remain in input)
  */
 function executeCopy(
   activation: CopyActivation,
-  inputs: any[],
+  snapshot: InputSnapshot,
   outputs: any[]
 ): void {
-  const inputIndex = activation.input.number - 1;
+  const inputNumber = activation.input.number;
+  const inputIndex = inputNumber - 1;
+  const frozenInputs = snapshot.frozenInputs;
 
-  if (inputIndex < 0 || inputIndex >= inputs.length) {
+  if (inputIndex < 0 || inputIndex >= frozenInputs.length) {
     throw new Error(
-      `Invalid input reference: Input${activation.input.number} (have ${inputs.length} inputs)`
+      `Invalid input reference: Input${inputNumber} (have ${frozenInputs.length} inputs)`
     );
   }
 
-  const inputPlace = inputs[inputIndex];
+  const inputPlace = frozenInputs[inputIndex];
 
-  // Handle token index if specified
+  // Determine which tokens to copy
   let tokensToCopy: Token[];
   if (activation.input.tokenIndex !== undefined) {
     const tokenIndex = activation.input.tokenIndex;
@@ -178,12 +311,14 @@ function executeCopy(
     }
     tokensToCopy = [inputPlace.tokens[tokenIndex]];
   } else {
-    // Copy all tokens
     tokensToCopy = inputPlace.tokens;
   }
 
-  // Clone to ALL outputs (without removing from input)
-  outputs.forEach((output) => {
+  // Get target outputs (filtered or all)
+  const targetOutputs = getTargetOutputs(outputs, activation.outputs);
+
+  // Clone to target outputs (without marking for consumption)
+  targetOutputs.forEach((output) => {
     const clonedTokens = tokensToCopy.map(cloneToken);
     output.tokens.push(...clonedTokens);
     output.count = output.tokens.length;
@@ -202,11 +337,11 @@ function executeClear(outputs: any[]): void {
 
 /**
  * Add: Add values from inputs, output to first output
- * CONSUMES: All tokens used in the addition
+ * Reads from frozen snapshot, marks all referenced tokens for consumption
  */
 function executeAdd(
   activation: ArithmeticActivation,
-  inputs: any[],
+  snapshot: InputSnapshot,
   outputs: any[]
 ): void {
   if (activation.inputs.length < 2) {
@@ -217,20 +352,22 @@ function executeAdd(
     throw new Error('Add operation requires at least one output');
   }
 
+  const frozenInputs = snapshot.frozenInputs;
   let result = 0;
-  const tokensToConsume: Array<{ inputIndex: number; tokenIndex: number }> = [];
+  let firstTokenType: 'integer' | 'float' = 'integer';
 
-  // First pass: validate and collect data
-  for (const inputRef of activation.inputs) {
+  // Read all values from frozen snapshot and mark for consumption
+  for (let i = 0; i < activation.inputs.length; i++) {
+    const inputRef = activation.inputs[i];
     const inputIndex = inputRef.number - 1;
 
-    if (inputIndex < 0 || inputIndex >= inputs.length) {
+    if (inputIndex < 0 || inputIndex >= frozenInputs.length) {
       throw new Error(
-        `Invalid input reference: Input${inputRef.number} (have ${inputs.length} inputs)`
+        `Invalid input reference: Input${inputRef.number} (have ${frozenInputs.length} inputs)`
       );
     }
 
-    const place = inputs[inputIndex];
+    const place = frozenInputs[inputIndex];
     const tokenIndex = inputRef.tokenIndex ?? 0;
 
     if (tokenIndex < 0 || tokenIndex >= place.tokens.length) {
@@ -249,60 +386,30 @@ function executeAdd(
     }
 
     result += value;
-    tokensToConsume.push({ inputIndex, tokenIndex });
+
+    // Track first token type for output
+    if (i === 0) {
+      firstTokenType = token.type as 'integer' | 'float';
+    }
+
+    // Mark for consumption
+    markForConsumption(snapshot, inputRef.number, tokenIndex);
   }
 
   // Output to first output place
   const outputPlace = outputs[0];
-
-  // Determine output token type from first input
-  const firstInputIndex = activation.inputs[0].number - 1;
-  const firstPlace = inputs[firstInputIndex];
-  const firstTokenIndex = activation.inputs[0].tokenIndex ?? 0;
-  const firstToken = firstPlace.tokens[firstTokenIndex];
-
-  const resultToken: Token = {
-    type: firstToken.type as 'integer' | 'float',
-    value: result,
-  };
-
+  const resultToken: Token = { type: firstTokenType, value: result };
   outputPlace.tokens.push(resultToken);
   outputPlace.count = outputPlace.tokens.length;
-
-  // Second pass: deduplicate tokens (same token referenced multiple times)
-  // and consume them (in reverse order within each input to avoid shifting)
-  const uniqueTokens = new Map<string, { inputIndex: number; tokenIndex: number }>();
-  for (const token of tokensToConsume) {
-    const key = `${token.inputIndex}-${token.tokenIndex}`;
-    uniqueTokens.set(key, token);
-  }
-
-  const consumeByInput = new Map<number, number[]>();
-  for (const { inputIndex, tokenIndex } of uniqueTokens.values()) {
-    if (!consumeByInput.has(inputIndex)) {
-      consumeByInput.set(inputIndex, []);
-    }
-    consumeByInput.get(inputIndex)!.push(tokenIndex);
-  }
-
-  for (const [inputIndex, tokenIndices] of consumeByInput) {
-    // Sort indices in descending order to avoid shifting issues
-    tokenIndices.sort((a, b) => b - a);
-    for (const tokenIndex of tokenIndices) {
-      inputs[inputIndex].tokens.splice(tokenIndex, 1);
-    }
-    inputs[inputIndex].count = inputs[inputIndex].tokens.length;
-  }
 }
 
 /**
- * Sub: Subtract values from inputs (sequential), output to first output
- * First input minus all subsequent inputs
- * CONSUMES: All tokens used in the subtraction
+ * Sub: Subtract values from inputs (first - rest), output to first output
+ * Reads from frozen snapshot, marks all referenced tokens for consumption
  */
 function executeSub(
   activation: ArithmeticActivation,
-  inputs: any[],
+  snapshot: InputSnapshot,
   outputs: any[]
 ): void {
   if (activation.inputs.length < 2) {
@@ -313,50 +420,22 @@ function executeSub(
     throw new Error('Sub operation requires at least one output');
   }
 
-  const tokensToConsume: Array<{ inputIndex: number; tokenIndex: number }> = [];
+  const frozenInputs = snapshot.frozenInputs;
+  let result = 0;
+  let firstTokenType: 'integer' | 'float' = 'integer';
 
-  // Start with first input value
-  const firstInputRef = activation.inputs[0];
-  const firstInputIndex = firstInputRef.number - 1;
-
-  if (firstInputIndex < 0 || firstInputIndex >= inputs.length) {
-    throw new Error(
-      `Invalid input reference: Input${firstInputRef.number} (have ${inputs.length} inputs)`
-    );
-  }
-
-  const firstPlace = inputs[firstInputIndex];
-  const firstTokenIndex = firstInputRef.tokenIndex ?? 0;
-
-  if (firstTokenIndex < 0 || firstTokenIndex >= firstPlace.tokens.length) {
-    throw new Error(
-      `Cannot access token [${firstTokenIndex}] in ${firstPlace.name} (has ${firstPlace.tokens.length} tokens)`
-    );
-  }
-
-  const firstToken = firstPlace.tokens[firstTokenIndex];
-  let result = firstToken.value;
-
-  if (typeof result !== 'number') {
-    throw new Error(
-      `Sub operation requires numeric tokens, got ${typeof result} in ${firstPlace.name}[${firstTokenIndex}]`
-    );
-  }
-
-  tokensToConsume.push({ inputIndex: firstInputIndex, tokenIndex: firstTokenIndex });
-
-  // Subtract remaining inputs
-  for (let i = 1; i < activation.inputs.length; i++) {
+  // Read all values from frozen snapshot
+  for (let i = 0; i < activation.inputs.length; i++) {
     const inputRef = activation.inputs[i];
     const inputIndex = inputRef.number - 1;
 
-    if (inputIndex < 0 || inputIndex >= inputs.length) {
+    if (inputIndex < 0 || inputIndex >= frozenInputs.length) {
       throw new Error(
-        `Invalid input reference: Input${inputRef.number} (have ${inputs.length} inputs)`
+        `Invalid input reference: Input${inputRef.number} (have ${frozenInputs.length} inputs)`
       );
     }
 
-    const place = inputs[inputIndex];
+    const place = frozenInputs[inputIndex];
     const tokenIndex = inputRef.tokenIndex ?? 0;
 
     if (tokenIndex < 0 || tokenIndex >= place.tokens.length) {
@@ -374,61 +453,99 @@ function executeSub(
       );
     }
 
-    result -= value;
-    tokensToConsume.push({ inputIndex, tokenIndex });
+    if (i === 0) {
+      result = value;
+      firstTokenType = token.type as 'integer' | 'float';
+    } else {
+      result -= value;
+    }
+
+    // Mark for consumption
+    markForConsumption(snapshot, inputRef.number, tokenIndex);
   }
 
   // Output to first output place
   const outputPlace = outputs[0];
-
-  const resultToken: Token = {
-    type: firstToken.type as 'integer' | 'float',
-    value: result,
-  };
-
+  const resultToken: Token = { type: firstTokenType, value: result };
   outputPlace.tokens.push(resultToken);
   outputPlace.count = outputPlace.tokens.length;
+}
 
-  // Deduplicate tokens (same token referenced multiple times)
-  // and consume them (in reverse order within each input to avoid shifting)
-  const uniqueTokens = new Map<string, { inputIndex: number; tokenIndex: number }>();
-  for (const token of tokensToConsume) {
-    const key = `${token.inputIndex}-${token.tokenIndex}`;
-    uniqueTokens.set(key, token);
+/**
+ * Multiply: Multiply values from inputs, output to first output
+ * Reads from frozen snapshot, marks all referenced tokens for consumption
+ */
+function executeMultiply(
+  activation: ArithmeticActivation,
+  snapshot: InputSnapshot,
+  outputs: any[]
+): void {
+  if (activation.inputs.length < 2) {
+    throw new Error('Multiply operation requires at least 2 inputs');
   }
 
-  const consumeByInput = new Map<number, number[]>();
-  for (const { inputIndex, tokenIndex } of uniqueTokens.values()) {
-    if (!consumeByInput.has(inputIndex)) {
-      consumeByInput.set(inputIndex, []);
+  if (outputs.length === 0) {
+    throw new Error('Multiply operation requires at least one output');
+  }
+
+  const frozenInputs = snapshot.frozenInputs;
+  let result = 1;
+  let firstTokenType: 'integer' | 'float' = 'integer';
+
+  // Read all values from frozen snapshot
+  for (let i = 0; i < activation.inputs.length; i++) {
+    const inputRef = activation.inputs[i];
+    const inputIndex = inputRef.number - 1;
+
+    if (inputIndex < 0 || inputIndex >= frozenInputs.length) {
+      throw new Error(
+        `Invalid input reference: Input${inputRef.number} (have ${frozenInputs.length} inputs)`
+      );
     }
-    consumeByInput.get(inputIndex)!.push(tokenIndex);
+
+    const place = frozenInputs[inputIndex];
+    const tokenIndex = inputRef.tokenIndex ?? 0;
+
+    if (tokenIndex < 0 || tokenIndex >= place.tokens.length) {
+      throw new Error(
+        `Cannot access token [${tokenIndex}] in ${place.name} (has ${place.tokens.length} tokens)`
+      );
+    }
+
+    const token = place.tokens[tokenIndex];
+    const value = token.value;
+
+    if (typeof value !== 'number') {
+      throw new Error(
+        `Multiply operation requires numeric tokens, got ${typeof value} in ${place.name}[${tokenIndex}]`
+      );
+    }
+
+    result *= value;
+
+    // Track first token type for output
+    if (i === 0) {
+      firstTokenType = token.type as 'integer' | 'float';
+    }
+
+    // Mark for consumption
+    markForConsumption(snapshot, inputRef.number, tokenIndex);
   }
 
-  for (const [inputIndex, tokenIndices] of consumeByInput) {
-    // Sort indices in descending order to avoid shifting issues
-    tokenIndices.sort((a, b) => b - a);
-    for (const tokenIndex of tokenIndices) {
-      inputs[inputIndex].tokens.splice(tokenIndex, 1);
-    }
-    inputs[inputIndex].count = inputs[inputIndex].tokens.length;
-  }
+  // Output to first output place
+  const outputPlace = outputs[0];
+  const resultToken: Token = { type: firstTokenType, value: result };
+  outputPlace.tokens.push(resultToken);
+  outputPlace.count = outputPlace.tokens.length;
 }
 
 /**
  * SendOverNetwork: Send tokens from input to another Petri net via BroadcastChannel
- *
- * Steps (per DOMAIN_LOGIC.md):
- * 1. Read tokens from input place
- * 2. Clone tokens to avoid mutation
- * 3. Serialize and send via BroadcastChannel
- * 4. Tokens consumed (removed from input)
- *
- * Note: Each token sent as separate message (matches NetworkMessage format)
+ * Reads from frozen snapshot, marks tokens for consumption
  */
 function executeSendOverNetwork(
   activation: SendOverNetworkActivation,
-  inputs: any[],
+  snapshot: InputSnapshot,
   context?: ExecutionContext
 ): void {
   // Validate context availability
@@ -438,93 +555,88 @@ function executeSendOverNetwork(
     );
   }
 
-  const inputIndex = activation.input.number - 1;
+  const inputNumber = activation.input.number;
+  const inputIndex = inputNumber - 1;
+  const frozenInputs = snapshot.frozenInputs;
 
-  if (inputIndex < 0 || inputIndex >= inputs.length) {
+  if (inputIndex < 0 || inputIndex >= frozenInputs.length) {
     throw new Error(
-      `Invalid input reference: Input${activation.input.number} (have ${inputs.length} inputs)`
+      `Invalid input reference: Input${inputNumber} (have ${frozenInputs.length} inputs)`
     );
   }
 
-  const inputPlace = inputs[inputIndex];
+  const inputPlace = frozenInputs[inputIndex];
 
-  // Extract tokens to send
+  // Determine which tokens to send
   let tokensToSend: Token[];
+  let indicesToConsume: number[];
+
   if (activation.input.tokenIndex !== undefined) {
-    // Send specific token
     const tokenIndex = activation.input.tokenIndex;
     if (tokenIndex < 0 || tokenIndex >= inputPlace.tokens.length) {
       throw new Error(
         `Cannot access token [${tokenIndex}] in ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
       );
     }
-    tokensToSend = inputPlace.tokens.splice(tokenIndex, 1);
+    tokensToSend = [inputPlace.tokens[tokenIndex]];
+    indicesToConsume = [tokenIndex];
   } else {
-    // Send all tokens
-    tokensToSend = inputPlace.tokens.splice(0, inputPlace.tokens.length);
+    tokensToSend = inputPlace.tokens;
+    indicesToConsume = Array.from({ length: inputPlace.tokens.length }, (_, i) => i);
   }
 
-  // Update input place count
-  inputPlace.count = inputPlace.tokens.length;
+  // Mark for consumption
+  indicesToConsume.forEach((idx) => markForConsumption(snapshot, inputNumber, idx));
 
   // Send each token as separate message
   tokensToSend.forEach((token) => {
-    // Clone token to avoid reference issues
     const clonedToken = cloneToken(token);
-
-    // Send message (non-null assertion safe because we validated context above)
     context.sendMessage!({
       targetNet: activation.targetNet,
       targetPlace: activation.targetPlace,
       dataType: clonedToken.type,
-      data: clonedToken.value, // Only send value, not full Token object
+      data: clonedToken.value,
     });
 
     console.log(
       `[SendOverNetwork] Sent ${clonedToken.type} token from ${inputPlace.name} to ${activation.targetNet}/${activation.targetPlace}`
     );
   });
-
-  // Tokens consumed (already removed via splice)
 }
 
 /**
- * ConsumeInput: Consume (remove) tokens from input without producing any output
- *
- * Simple operation for cleaning up input tokens.
- * Tokens are permanently removed from the input place.
+ * ConsumeInput: Mark tokens for consumption without producing any output
+ * Reads from frozen snapshot for validation, marks for consumption
  */
 function executeConsumeInput(
   activation: ConsumeInputActivation,
-  inputs: any[]
+  snapshot: InputSnapshot
 ): void {
-  const inputIndex = activation.input.number - 1;
+  const inputNumber = activation.input.number;
+  const inputIndex = inputNumber - 1;
+  const frozenInputs = snapshot.frozenInputs;
 
-  if (inputIndex < 0 || inputIndex >= inputs.length) {
+  if (inputIndex < 0 || inputIndex >= frozenInputs.length) {
     throw new Error(
-      `Invalid input reference: Input${activation.input.number} (have ${inputs.length} inputs)`
+      `Invalid input reference: Input${inputNumber} (have ${frozenInputs.length} inputs)`
     );
   }
 
-  const inputPlace = inputs[inputIndex];
+  const inputPlace = frozenInputs[inputIndex];
 
-  // Remove tokens from input
   if (activation.input.tokenIndex !== undefined) {
-    // Remove specific token
+    // Consume specific token
     const tokenIndex = activation.input.tokenIndex;
     if (tokenIndex < 0 || tokenIndex >= inputPlace.tokens.length) {
       throw new Error(
         `Cannot access token [${tokenIndex}] in ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
       );
     }
-    inputPlace.tokens.splice(tokenIndex, 1);
+    markForConsumption(snapshot, inputNumber, tokenIndex);
   } else {
-    // Remove all tokens
-    inputPlace.tokens = [];
+    // Consume all tokens
+    markAllForConsumption(snapshot, inputNumber, inputPlace.tokens.length);
   }
-
-  // Update input place count
-  inputPlace.count = inputPlace.tokens.length;
 }
 
 /**

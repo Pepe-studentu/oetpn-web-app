@@ -52,6 +52,15 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
       : { type: 'input', number: 1, tokenIndex: 0 }
   );
 
+  // Output selection state for Move/Copy (empty string = all outputs)
+  const [outputsText, setOutputsText] = useState<string>(() => {
+    if (activation && (activation.type === 'Move' || activation.type === 'Copy')) {
+      const outputs = (activation as MoveActivation | CopyActivation).outputs;
+      return outputs ? outputs.join(', ') : '';
+    }
+    return '';
+  });
+
   // Add/Sub state (array of input references)
   const [inputs, setInputs] = useState<InputReference[]>(
     activation && (activation.type === 'Add' || activation.type === 'Sub')
@@ -120,6 +129,25 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     console.log('[ActivationBuilder] handleSave called, type:', type);
     const newErrors: string[] = [];
 
+    // Parse outputs for Move/Copy
+    let parsedOutputs: number[] | undefined = undefined;
+    if ((type === 'Move' || type === 'Copy') && outputsText.trim() !== '') {
+      const parts = outputsText.split(',').map((s) => s.trim()).filter((s) => s !== '');
+      parsedOutputs = [];
+      for (const part of parts) {
+        const num = parseInt(part, 10);
+        if (isNaN(num) || num < 1 || num > outputCount) {
+          newErrors.push(`Output "${part}" must be a number between 1 and ${outputCount}`);
+        } else if (!parsedOutputs.includes(num)) {
+          parsedOutputs.push(num);
+        }
+      }
+      // If all parsed successfully but empty, set to undefined (all outputs)
+      if (parsedOutputs.length === 0) {
+        parsedOutputs = undefined;
+      }
+    }
+
     // Validation based on type
     if (type === 'Move' || type === 'Copy' || type === 'ConsumeInput') {
       if (input.number < 1 || input.number > inputCount) {
@@ -127,7 +155,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
       }
     }
 
-    if (type === 'Add' || type === 'Sub') {
+    if (type === 'Add' || type === 'Sub' || type === 'Multiply') {
       if (inputs.length < 2) {
         newErrors.push('Arithmetic operations require at least 2 inputs');
       }
@@ -178,6 +206,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           id,
           type: 'Move',
           input,
+          outputs: parsedOutputs,
         } as MoveActivation;
         break;
 
@@ -186,6 +215,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           id,
           type: 'Copy',
           input,
+          outputs: parsedOutputs,
         } as CopyActivation;
         break;
 
@@ -211,7 +241,13 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           inputs,
         } as ArithmeticActivation;
         break;
-
+      case 'Multiply':
+        newActivation = {
+          id,
+          type: 'Multiply',
+          inputs,
+        } as ArithmeticActivation;
+        break;
       case 'SendOverNetwork':
         newActivation = {
           id,
@@ -252,6 +288,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           <option value="ConsumeInput">ConsumeInput</option>
           {hasNumericInputs && <option value="Add">Add</option>}
           {hasNumericInputs && <option value="Sub">Sub</option>}
+          {hasNumericInputs && <option value="Multiply">Multiply</option>}
           <option value="SendOverNetwork">SendOverNetwork</option>
         </select>
         {!hasNumericInputs && (
@@ -274,6 +311,22 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
             />
           </div>
 
+          {/* Output selection for Move/Copy only */}
+          {(type === 'Move' || type === 'Copy') && outputCount > 0 && (
+            <div className="form-field">
+              <label htmlFor="outputs-selection">Outputs (optional):</label>
+              <input
+                id="outputs-selection"
+                type="text"
+                value={outputsText}
+                onChange={(e) => setOutputsText(e.target.value)}
+                placeholder="e.g., 1, 3 (empty = all)"
+              />
+              <small className="hint">
+                Leave empty for all outputs ({outputCount} available). Or specify output numbers separated by commas.
+              </small>
+            </div>
+          )}
         </>
       )}
 
@@ -284,8 +337,8 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
         </div>
       )}
 
-      {/* Add/Sub Fields */}
-      {(type === 'Add' || type === 'Sub') && (
+      {/* Add/Sub/Multiply Fields */}
+      {(type === 'Add' || type === 'Sub' || type === 'Multiply') && (
         <div className="form-field">
           <label>Inputs (numeric places only):</label>
           <div className="inputs-list">
@@ -385,8 +438,10 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           ? 'Outputs to: None (tokens are consumed from input, no output)'
           : type === 'SendOverNetwork'
           ? 'Outputs to: Network (tokens consumed locally)'
-          : (type === 'Add' || type === 'Sub')
+          : (type === 'Add' || type === 'Sub' || type === 'Multiply')
           ? 'Outputs to: Output1 (first output place)'
+          : outputsText.trim() !== ''
+          ? `Outputs to: ${outputsText} (specified outputs only)`
           : 'Outputs to: All output places (tokens are cloned to each)'}
       </div>
 

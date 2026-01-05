@@ -8,26 +8,28 @@ import type { Token } from '../../types';
 /**
  * Create a float place with given values
  */
-export function createFloatPlace(id: string, name: string, values: number[]) {
+export function createFloatPlace(id: string, name: string, values: number[], capacity?: number) {
   return {
     id,
     name,
     type: 'float',
     tokens: values.map((v): Token => ({ type: 'float', value: v })),
     count: values.length,
+    capacity,
   };
 }
 
 /**
  * Create an integer place with given values
  */
-export function createIntegerPlace(id: string, name: string, values: number[]) {
+export function createIntegerPlace(id: string, name: string, values: number[], capacity?: number) {
   return {
     id,
     name,
     type: 'integer',
     tokens: values.map((v): Token => ({ type: 'integer', value: v })),
     count: values.length,
+    capacity,
   };
 }
 
@@ -60,13 +62,14 @@ export function createBooleanPlace(id: string, name: string, values: boolean[]) 
 /**
  * Create a Car place with given car tokens
  */
-export function createCarPlace(id: string, name: string, cars: any[]) {
+export function createCarPlace(id: string, name: string, cars: any[], capacity?: number) {
   return {
     id,
     name,
     type: 'car',
     tokens: cars.map((car): Token => ({ type: 'car', value: car })),
     count: cars.length,
+    capacity,
   };
 }
 

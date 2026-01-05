@@ -123,7 +123,7 @@ export interface Condition {
 /**
  * Available activation operation types
  */
-export type ActivationType = 'Move' | 'Copy' | 'Clear' | 'Add' | 'Sub' | 'SendOverNetwork' | 'ConsumeInput';
+export type ActivationType = 'Move' | 'Copy' | 'Clear' | 'Add' | 'Sub' | 'Multiply' | 'SendOverNetwork' | 'ConsumeInput';
 
 /**
  * Reference to an input place
@@ -145,24 +145,29 @@ export interface BaseActivation {
 
 /**
  * Move Activation: Move(Input1) or Move(Input1, 2)
- * Removes tokens from input and places them in ALL output places
+ * Removes tokens from input and places them in output places
  *
- * IMPORTANT: Move outputs to ALL output places (clones tokens to each)
- * This is fundamental Petri net behavior.
+ * By default, outputs to ALL output places (clones tokens to each).
+ * Use the optional `outputs` field to target specific outputs by their arc priority.
  */
 export interface MoveActivation extends BaseActivation {
   type: 'Move';
   input: InputReference;
   count?: number; // Optional: move only N tokens (undefined = move all tokens)
+  outputs?: number[]; // Optional: 1-based output numbers (undefined = all outputs)
 }
 
 /**
  * Copy Activation: Copy(Input1)
- * Copies tokens from input to ALL output places without removing from input
+ * Copies tokens from input to output places without removing from input
+ *
+ * By default, outputs to ALL output places (clones tokens to each).
+ * Use the optional `outputs` field to target specific outputs by their arc priority.
  */
 export interface CopyActivation extends BaseActivation {
   type: 'Copy';
   input: InputReference;
+  outputs?: number[]; // Optional: 1-based output numbers (undefined = all outputs)
 }
 
 /**
@@ -174,12 +179,12 @@ export interface ClearActivation extends BaseActivation {
 }
 
 /**
- * Arithmetic Activation: Add(Input1[0], Input2[0]) or Sub(Input1[0], Input2[0])
+ * Arithmetic Activation: Add(Input1[0], Input2[0]) or Sub(Input1[0], Input2[0]) or Multiply(Input1[0], Input2[0])
  * Performs arithmetic operations on token values
  * Outputs result to first output place
  */
 export interface ArithmeticActivation extends BaseActivation {
-  type: 'Add' | 'Sub';
+  type: 'Add' | 'Sub' | 'Multiply';
   inputs: InputReference[]; // Must have 2+ inputs
 }
 

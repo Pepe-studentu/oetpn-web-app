@@ -21,7 +21,11 @@ import {
   cleanup,
   removeExecution,
 } from './executionList';
-import { executeActivation } from '../utils/activationExecutor';
+import {
+  executeActivation,
+  createInputSnapshot,
+  applyConsumption,
+} from '../utils/activationExecutor';
 import type { ExecutionContext } from '../utils/activationExecutor';
 
 /**
@@ -563,10 +567,12 @@ function executeTransition(
     return { places: updatedPlaces, logs };
   }
 
-  // Resolve output places
-  const outputArcs = edges.filter(
-    (e) => e.source === entry.transitionId && e.sourceType === 'transition'
-  );
+  // Resolve output places (sorted by arc priority for Output1, Output2, etc.)
+  const outputArcs = edges
+    .filter(
+      (e) => e.source === entry.transitionId && e.sourceType === 'transition'
+    )
+    .sort((a, b) => a.priority - b.priority);
   const outputs = outputArcs.map((arc) => {
     const place = updatedPlaces.find((p) => p.id === arc.target);
     if (!place) {
@@ -600,7 +606,10 @@ function executeTransition(
     inputs.map((i) => ({ id: i.id, tokens: i.count }))
   );
 
-  // Execute all activations
+  // Create snapshot for consistent reading across all activations
+  const snapshot = createInputSnapshot(inputs);
+
+  // Execute all activations (read from frozen snapshot, mark consumption)
   guard.activations.forEach((activation) => {
     try {
       const context: ExecutionContext = {
@@ -611,7 +620,7 @@ function executeTransition(
       console.log(
         `[executeTransition] Executing activation ${activation.id} for transition ${entry.transitionId}`
       );
-      executeActivation(activation, inputs, outputs, context);
+      executeActivation(activation, snapshot, outputs, context);
       console.log(
         `[executeTransition] After activation - outputs have tokens:`,
         outputs.map((p) => ({ id: p.id, tokens: p.count }))
@@ -627,14 +636,11 @@ function executeTransition(
     }
   });
 
-  // Restore any remaining tokens to their original places
-  // 
-  // IMPORTANT: Even if an input was "consumed" by a Move activation,
-  // the Move may only consume SOME tokens (e.g., Move($1[0]) on a place with 2 tokens).
-  // We must restore any tokens that are still in the input array.
-  // 
-  // This is the key fix: Check the ACTUAL token count, not the consumed set.
-  
+  // Apply consumption: remove marked tokens from mutable inputs
+  applyConsumption(snapshot);
+
+  // Restore any remaining (unconsumed) tokens to their original places
+  // This handles partial consumption (e.g., Move($1[0]) on a place with 2 tokens)
   inputs.forEach((input, index) => {
     const inputNumber = index + 1; // 1-based priority
     
