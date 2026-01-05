@@ -198,6 +198,7 @@ function executeClear(outputs: any[]): void {
 
 /**
  * Add: Add values from inputs, output to first output
+ * CONSUMES: All tokens used in the addition
  */
 function executeAdd(
   activation: ArithmeticActivation,
@@ -213,7 +214,9 @@ function executeAdd(
   }
 
   let result = 0;
+  const tokensToConsume: Array<{ inputIndex: number; tokenIndex: number }> = [];
 
+  // First pass: validate and collect data
   for (const inputRef of activation.inputs) {
     const inputIndex = inputRef.number - 1;
 
@@ -242,6 +245,7 @@ function executeAdd(
     }
 
     result += value;
+    tokensToConsume.push({ inputIndex, tokenIndex });
   }
 
   // Output to first output place
@@ -260,11 +264,37 @@ function executeAdd(
 
   outputPlace.tokens.push(resultToken);
   outputPlace.count = outputPlace.tokens.length;
+
+  // Second pass: deduplicate tokens (same token referenced multiple times)
+  // and consume them (in reverse order within each input to avoid shifting)
+  const uniqueTokens = new Map<string, { inputIndex: number; tokenIndex: number }>();
+  for (const token of tokensToConsume) {
+    const key = `${token.inputIndex}-${token.tokenIndex}`;
+    uniqueTokens.set(key, token);
+  }
+
+  const consumeByInput = new Map<number, number[]>();
+  for (const { inputIndex, tokenIndex } of uniqueTokens.values()) {
+    if (!consumeByInput.has(inputIndex)) {
+      consumeByInput.set(inputIndex, []);
+    }
+    consumeByInput.get(inputIndex)!.push(tokenIndex);
+  }
+
+  for (const [inputIndex, tokenIndices] of consumeByInput) {
+    // Sort indices in descending order to avoid shifting issues
+    tokenIndices.sort((a, b) => b - a);
+    for (const tokenIndex of tokenIndices) {
+      inputs[inputIndex].tokens.splice(tokenIndex, 1);
+    }
+    inputs[inputIndex].count = inputs[inputIndex].tokens.length;
+  }
 }
 
 /**
  * Sub: Subtract values from inputs (sequential), output to first output
  * First input minus all subsequent inputs
+ * CONSUMES: All tokens used in the subtraction
  */
 function executeSub(
   activation: ArithmeticActivation,
@@ -278,6 +308,8 @@ function executeSub(
   if (outputs.length === 0) {
     throw new Error('Sub operation requires at least one output');
   }
+
+  const tokensToConsume: Array<{ inputIndex: number; tokenIndex: number }> = [];
 
   // Start with first input value
   const firstInputRef = activation.inputs[0];
@@ -306,6 +338,8 @@ function executeSub(
       `Sub operation requires numeric tokens, got ${typeof result} in ${firstPlace.name}[${firstTokenIndex}]`
     );
   }
+
+  tokensToConsume.push({ inputIndex: firstInputIndex, tokenIndex: firstTokenIndex });
 
   // Subtract remaining inputs
   for (let i = 1; i < activation.inputs.length; i++) {
@@ -337,6 +371,7 @@ function executeSub(
     }
 
     result -= value;
+    tokensToConsume.push({ inputIndex, tokenIndex });
   }
 
   // Output to first output place
@@ -349,6 +384,31 @@ function executeSub(
 
   outputPlace.tokens.push(resultToken);
   outputPlace.count = outputPlace.tokens.length;
+
+  // Deduplicate tokens (same token referenced multiple times)
+  // and consume them (in reverse order within each input to avoid shifting)
+  const uniqueTokens = new Map<string, { inputIndex: number; tokenIndex: number }>();
+  for (const token of tokensToConsume) {
+    const key = `${token.inputIndex}-${token.tokenIndex}`;
+    uniqueTokens.set(key, token);
+  }
+
+  const consumeByInput = new Map<number, number[]>();
+  for (const { inputIndex, tokenIndex } of uniqueTokens.values()) {
+    if (!consumeByInput.has(inputIndex)) {
+      consumeByInput.set(inputIndex, []);
+    }
+    consumeByInput.get(inputIndex)!.push(tokenIndex);
+  }
+
+  for (const [inputIndex, tokenIndices] of consumeByInput) {
+    // Sort indices in descending order to avoid shifting issues
+    tokenIndices.sort((a, b) => b - a);
+    for (const tokenIndex of tokenIndices) {
+      inputs[inputIndex].tokens.splice(tokenIndex, 1);
+    }
+    inputs[inputIndex].count = inputs[inputIndex].tokens.length;
+  }
 }
 
 /**

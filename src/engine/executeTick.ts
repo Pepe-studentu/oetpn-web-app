@@ -23,7 +23,6 @@ import {
 } from './executionList';
 import { executeActivation } from '../utils/activationExecutor';
 import type { ExecutionContext } from '../utils/activationExecutor';
-import { getConsumedInputs } from '../models/guards';
 
 /**
  * Complete input state for a tick
@@ -50,6 +49,8 @@ export interface TickOutput {
   networkMessageQueue: QueuedNetworkMessage[];
   currentTick: number;
   logs: LogEntry[];
+  /** IDs of transitions that fired during this tick (including cascades) */
+  firedTransitionIds: string[];
 }
 
 /**
@@ -111,6 +112,7 @@ export function executeTick(input: TickInput): TickOutput {
   }
 
   // 4. EXECUTE READY TRANSITIONS (with cascading)
+  let firedTransitionIds: string[] = [];
   {
     const result = executeReadyTransitions(
       state.places,
@@ -124,9 +126,10 @@ export function executeTick(input: TickInput): TickOutput {
     state.places = result.places;
     state.executionList = result.executionList;
     logs.push(...result.logs);
+    firedTransitionIds = result.firedTransitionIds;
   }
 
-  // 5. DECREMENT DELAYS (skip entries added during cascade)
+  // 5. DECREMENT DELAYS
   state.executionList = decrementDelays(state.executionList);
 
   // 6. CLEANUP
@@ -147,6 +150,7 @@ export function executeTick(input: TickInput): TickOutput {
     networkMessageQueue: state.networkMessageQueue,
     currentTick: nextTick,
     logs,
+    firedTransitionIds,
   };
 }
 
@@ -276,7 +280,6 @@ function logCurrentState(
  *   Guard will be re-checked when delay reaches 0.
  * 
  * @param firedThisTick - Set of transition IDs that have already fired in this tick (cascade protection)
- * @param isCascade - If true, entries added will be marked to skip decrement this tick
  */
 function checkAllTransitions(
   places: PlaceData[],
@@ -284,8 +287,7 @@ function checkAllTransitions(
   edges: ArcData[],
   executionList: ExecutionEntry[],
   tick: number,
-  firedThisTick: Set<string> = new Set(),
-  isCascade: boolean = false
+  firedThisTick: Set<string> = new Set()
 ): {
   places: PlaceData[];
   executionList: ExecutionEntry[];
@@ -311,8 +313,7 @@ function checkAllTransitions(
           transition.name,
           result.guard,
           result.inputs,
-          transition.delay,
-          isCascade
+          transition.delay
         );
 
         // Consume tokens from places (non-constant only)
@@ -343,7 +344,6 @@ function checkAllTransitions(
           remainingDelay: transition.delay,
           tempMarking: new Map(), // Empty - non-booking mode
           inputPlaceIds: result.inputs.map(p => p.id),
-          addedDuringCascade: isCascade,
         };
 
         updatedExecutionList.push(entry);
@@ -384,6 +384,7 @@ function executeReadyTransitions(
   places: PlaceData[];
   executionList: ExecutionEntry[];
   logs: LogEntry[];
+  firedTransitionIds: string[];
 } {
   const logs: LogEntry[] = [];
   let updatedPlaces = deepClonePlaces(places);
@@ -455,8 +456,7 @@ function executeReadyTransitions(
           transition.name,
           recheckResult.guard,
           recheckResult.inputs,
-          0, // delay is 0 now
-          false // Not relevant since delay=0 means it fires immediately
+          0 // delay is 0 now
         );
 
         // Consume tokens from places (non-constant only)
@@ -509,8 +509,7 @@ function executeReadyTransitions(
       edges,
       updatedExecutionList,
       tick,
-      firedThisTick,
-      true // isCascade = true, so new entries won't be decremented this tick
+      firedThisTick
     );
     updatedPlaces = reCheckResult.places;
     updatedExecutionList = reCheckResult.executionList;
@@ -521,6 +520,7 @@ function executeReadyTransitions(
     places: updatedPlaces,
     executionList: updatedExecutionList,
     logs,
+    firedTransitionIds: Array.from(firedThisTick),
   };
 }
 
@@ -626,21 +626,25 @@ function executeTransition(
     }
   });
 
-  // Restore unused tokens to their original places
-  // Inputs are consumed only if they appear in activations
-  const consumedInputs = getConsumedInputs(guard);
+  // Restore any remaining tokens to their original places
+  // 
+  // IMPORTANT: Even if an input was "consumed" by a Move activation,
+  // the Move may only consume SOME tokens (e.g., Move($1[0]) on a place with 2 tokens).
+  // We must restore any tokens that are still in the input array.
+  // 
+  // This is the key fix: Check the ACTUAL token count, not the consumed set.
   
   inputs.forEach((input, index) => {
     const inputNumber = index + 1; // 1-based priority
     
-    // If this input was NOT consumed, restore its tokens to the original place
-    if (!consumedInputs.has(inputNumber)) {
+    // If there are ANY tokens still in the input array, restore them
+    if (input.tokens.length > 0) {
       const originalPlaceId = entry.inputPlaceIds[index];
       const originalPlace = updatedPlaces.find((p) => p.id === originalPlaceId);
       
-      if (originalPlace && input.tokens.length > 0) {
+      if (originalPlace) {
         console.log(
-          `[executeTransition] Restoring ${input.tokens.length} unused tokens from Input${inputNumber} to ${originalPlace.name}`
+          `[executeTransition] Restoring ${input.tokens.length} remaining tokens from Input${inputNumber} to ${originalPlace.name}`
         );
         originalPlace.tokens.push(...input.tokens);
         originalPlace.count = originalPlace.tokens.length;

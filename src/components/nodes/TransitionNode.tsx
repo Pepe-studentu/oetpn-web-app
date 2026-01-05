@@ -4,12 +4,18 @@ import type { NodeProps } from 'reactflow';
 import type { TransitionData } from '../../types';
 import './TransitionNode.css';
 
-const TransitionNode = memo(({ data, selected }: NodeProps<TransitionData>) => {
+// Extended data type with optional highlight state
+interface TransitionNodeData extends TransitionData {
+  highlightState?: 'fireable' | 'scheduled' | null;
+}
+
+const TransitionNode = memo(({ data, selected }: NodeProps<TransitionNodeData>) => {
   const rotation = data.rotation || 0; // Default to 0° (vertical) if not set
+  const highlightClass = data.highlightState ? `highlight-${data.highlightState}` : '';
 
   return (
     <div
-      className={`transition-node ${selected ? 'selected' : ''}`}
+      className={`transition-node ${selected ? 'selected' : ''} ${highlightClass}`}
       style={{ transform: `rotate(${rotation}deg)` }}
     >
       {/* Handles positioned at center of rectangle - invisible but functional */}

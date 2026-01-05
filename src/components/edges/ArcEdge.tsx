@@ -4,6 +4,11 @@ import { BaseEdge, EdgeLabelRenderer } from 'reactflow';
 import type { ArcData } from '../../types';
 import './ArcEdge.css';
 
+// Extended data type with optional highlight state
+interface ArcEdgeData extends ArcData {
+  highlightState?: 'fireable' | 'scheduled' | null;
+}
+
 /**
  * Calculate a point on a quadratic Bezier curve
  */
@@ -22,6 +27,16 @@ function getPointOnQuadraticBezier(
   return { x, y };
 }
 
+/**
+ * Get edge color based on highlight and selection state
+ */
+function getEdgeColor(selected: boolean, highlightState?: 'fireable' | 'scheduled' | null): string {
+  if (selected) return '#2196F3'; // Selection blue takes priority
+  if (highlightState === 'fireable') return '#4CAF50'; // Green for fireable
+  if (highlightState === 'scheduled') return '#FF9800'; // Orange for scheduled
+  return '#000'; // Default black
+}
+
 const ArcEdge = memo(
   ({
     id,
@@ -31,8 +46,10 @@ const ArcEdge = memo(
     targetY,
     data,
     selected,
-  }: EdgeProps<ArcData>) => {
-    const edgeColor = selected ? '#2196F3' : '#000';
+  }: EdgeProps<ArcEdgeData>) => {
+    const highlightState = data?.highlightState;
+    const edgeColor = getEdgeColor(selected ?? false, highlightState);
+    const strokeWidth = selected ? 3 : highlightState ? 2.5 : 2;
 
     // Direction and length (original straight-line distance)
     const dx = targetX - sourceX;
@@ -93,13 +110,16 @@ const ArcEdge = memo(
         )
       : { x: 0, y: 0 };
 
+    // Unique marker ID per edge (so each edge can have its own color marker)
+    const markerId = `arc-marker-${id}`;
+
     return (
       <>
         {/* Fixed-size arrowhead marker that matches edge color */}
         <svg style={{ position: 'absolute', width: 0, height: 0, pointerEvents: 'none' }}>
           <defs>
             <marker
-              id="arc-marker"
+              id={markerId}
               markerWidth="15"
               markerHeight="15"
               refX="12" // tip position
@@ -115,10 +135,10 @@ const ArcEdge = memo(
         <BaseEdge
           id={id}
           path={edgePath}
-          markerEnd="url(#arc-marker)"
+          markerEnd={`url(#${markerId})`}
           style={{
             stroke: edgeColor,
-            strokeWidth: selected ? 3 : 2,
+            strokeWidth: strokeWidth,
           }}
         />
 

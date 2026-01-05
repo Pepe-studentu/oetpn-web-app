@@ -27,7 +27,6 @@ import type { ExecutionEntry, TempMarking } from './types';
  * @param guard - The matched guard (for activation execution)
  * @param inputs - Input places (sorted by arc priority)
  * @param delay - Transition delay (from transition.data.delay)
- * @param addedDuringCascade - Whether this entry is being added during cascade
  * @returns ExecutionEntry with booked tokens in TempMarking
  */
 export function bookTokens(
@@ -35,8 +34,7 @@ export function bookTokens(
   transitionName: string,
   guard: Guard,
   inputs: PlaceData[],
-  delay: number,
-  addedDuringCascade: boolean
+  delay: number
 ): ExecutionEntry {
   const tempMarking: TempMarking = new Map();
   const inputPlaceIds: string[] = [];
@@ -61,7 +59,6 @@ export function bookTokens(
     remainingDelay: delay,
     tempMarking,
     inputPlaceIds,
-    addedDuringCascade,
   };
 }
 

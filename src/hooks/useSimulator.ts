@@ -8,17 +8,21 @@
  * - getNodes/getEdges: Read fresh state from Canvas
  * - updateAllPlaces: Write new state back to Canvas (with history)
  * - executeTick: Pure function that computes the next state
+ * - predictNextStep: Computes visual cues for next tick (what will fire)
  */
 
 import { useState, useCallback } from 'react';
 import type { Node, Edge } from 'reactflow';
 import type { PlaceData, TransitionData, ArcData } from '../types';
 import { executeTick, type TickInput } from '../engine/executeTick';
+import { predictNextStep } from '../engine/predictNextStep';
 import type {
   SimulationState,
   QueuedNetworkMessage,
+  PredictionState,
 } from '../engine/types';
 import { createInitialSimulationState } from '../engine/types';
+import { computeFingerprint } from '../utils/fingerprint';
 
 /**
  * Interface for callbacks to interact with Canvas state
@@ -50,6 +54,9 @@ export function useSimulator(
   const [simulationState, setSimulationState] = useState<SimulationState>(
     createInitialSimulationState()
   );
+
+  // Prediction state for visual cues (what will fire next)
+  const [prediction, setPrediction] = useState<PredictionState | null>(null);
 
   /**
    * Convert React Flow nodes to PlaceData and TransitionData arrays
@@ -138,6 +145,7 @@ export function useSimulator(
     console.log('[useSimulator] AFTER executeTick - executionList length:', output.executionList.length);
 
     // Update simulation state (tick counter, execution list, etc.)
+    console.log('[useSimulator] Setting state with logs:', output.logs.length, 'entries', output.logs);
     setSimulationState({
       mode: 'paused',
       currentTick: output.currentTick,
@@ -150,6 +158,37 @@ export function useSimulator(
     // Update Canvas state (creates single undo entry)
     console.log('[useSimulator] Calling updateAllPlaces');
     callbacks.updateAllPlaces(output.places);
+
+    // Compute prediction for next step (visual cues)
+    // We need to predict based on the NEW state after this tick
+    const predictionResult = predictNextStep(
+      output.places,
+      transitions,
+      arcData,
+      output.executionList,
+      output.currentTick,
+      netId
+    );
+
+    // Compute fingerprint of the new state for validity checking
+    // Note: We need to build nodes from output.places + existing transitions
+    const newNodes = callbacks.getNodes().map((node) => {
+      if (node.type === 'place') {
+        const newPlaceData = output.places.find((p) => p.id === node.id);
+        if (newPlaceData) {
+          return { ...node, data: newPlaceData };
+        }
+      }
+      return node;
+    });
+    const fingerprint = computeFingerprint(newNodes, callbacks.getEdges(), output.executionList);
+
+    setPrediction({
+      ...predictionResult,
+      fingerprint,
+    });
+
+    console.log('[useSimulator] Prediction computed:', predictionResult);
     console.log('===== STEP END =====');
   }, [
     simulationState,
@@ -164,7 +203,9 @@ export function useSimulator(
    * Reset to initial marking
    */
   const reset = useCallback(() => {
-    const { places } = extractPlacesAndTransitions();
+    const { places, transitions } = extractPlacesAndTransitions();
+    const arcData = extractEdges();
+    
     const resetPlaces = places.map((place) => ({
       ...place,
       tokens: place.initialTokens.map((t) => JSON.parse(JSON.stringify(t))),
@@ -175,15 +216,45 @@ export function useSimulator(
     callbacks.updateAllPlaces(resetPlaces);
 
     // Reset simulation state
+    const newExecutionList: import('../engine/types').ExecutionEntry[] = [];
     setSimulationState((prev) => ({
       ...prev,
       mode: 'paused',
       currentTick: 0,
-      executionList: [],
+      executionList: newExecutionList,
       networkMessageQueue: [],
       logs: [],
     }));
-  }, [extractPlacesAndTransitions, callbacks]);
+
+    // Compute prediction for the reset state (visual cues)
+    const predictionResult = predictNextStep(
+      resetPlaces,
+      transitions,
+      arcData,
+      newExecutionList,
+      0, // currentTick is 0 after reset
+      netId
+    );
+
+    // Compute fingerprint of the reset state
+    const newNodes = callbacks.getNodes().map((node) => {
+      if (node.type === 'place') {
+        const resetPlaceData = resetPlaces.find((p) => p.id === node.id);
+        if (resetPlaceData) {
+          return { ...node, data: resetPlaceData };
+        }
+      }
+      return node;
+    });
+    const fingerprint = computeFingerprint(newNodes, callbacks.getEdges(), newExecutionList);
+
+    setPrediction({
+      ...predictionResult,
+      fingerprint,
+    });
+
+    console.log('[useSimulator] Reset - Prediction computed:', predictionResult);
+  }, [extractPlacesAndTransitions, extractEdges, callbacks, netId]);
 
   /**
    * Queue a network message for processing in the next tick
@@ -200,6 +271,7 @@ export function useSimulator(
 
   return {
     simulationState,
+    prediction,
     step,
     reset,
     queueNetworkMessage,

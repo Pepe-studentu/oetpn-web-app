@@ -24,6 +24,7 @@ import { isValidConnection, getNextPriority } from '../utils/connectionUtils';
 import { createDefaultGuard } from '../models/guards';
 import CursorPreview from './CursorPreview';
 import { useHistory } from '../hooks/useHistory';
+import type { PredictionState } from '../engine/types';
 import './Canvas.css';
 
 const nodeTypes = {
@@ -58,10 +59,11 @@ interface CanvasProps {
   onEdgeSelect?: (edgeId: string | null) => void;
   onNodesUpdate?: (nodes: Node[]) => void;
   onEdgesUpdate?: (edges: Edge[]) => void;
+  highlightData?: PredictionState | null;
 }
 
 const Canvas = forwardRef<CanvasRef, CanvasProps>(
-  ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate }, ref) => {
+  ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate, highlightData }, ref) => {
   // History management
   const {
     state: historyState,
@@ -701,12 +703,64 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
   const canSelect = !addMode && !connectionMode;
   const containerClass = `canvas-container ${isEditMode ? 'normal-mode' : ''}`;
 
+  // Add highlight state to nodes based on prediction
+  const nodesWithHighlight = React.useMemo(() => {
+    if (!highlightData) return nodes;
+    
+    return nodes.map((node) => {
+      if (node.type !== 'transition') return node;
+      
+      let highlightState: 'fireable' | 'scheduled' | null = null;
+      if (highlightData.fireableNow.includes(node.id)) {
+        highlightState = 'fireable';
+      } else if (highlightData.scheduledDelayed.includes(node.id)) {
+        highlightState = 'scheduled';
+      }
+      
+      if (highlightState === null) return node;
+      
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          highlightState,
+        },
+      };
+    });
+  }, [nodes, highlightData]);
+
+  // Add highlight state to edges based on prediction
+  const edgesWithHighlight = React.useMemo(() => {
+    if (!highlightData) return edges;
+    
+    return edges.map((edge) => {
+      const arcId = edge.data?.id || edge.id;
+      
+      let highlightState: 'fireable' | 'scheduled' | null = null;
+      if (highlightData.fireableArcs.includes(arcId)) {
+        highlightState = 'fireable';
+      } else if (highlightData.scheduledArcs.includes(arcId)) {
+        highlightState = 'scheduled';
+      }
+      
+      if (highlightState === null) return edge;
+      
+      return {
+        ...edge,
+        data: {
+          ...edge.data,
+          highlightState,
+        },
+      };
+    });
+  }, [edges, highlightData]);
+
   return (
     <div className={containerClass} ref={canvasRef}>
       <div className="mode-indicator">{getModeText()}</div>
       <ReactFlow
-        nodes={nodes}
-        edges={edges}
+        nodes={nodesWithHighlight}
+        edges={edgesWithHighlight}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}

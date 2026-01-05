@@ -40,21 +40,16 @@ export function getReadyTransitions(
  * Decrement all delays by 1
  *
  * Called once per tick (DOMAIN_LOGIC.md step 5).
- * Skips entries that were added during cascade (they haven't "waited" yet).
- * Resets the addedDuringCascade flag for all entries.
  *
  * @param list - Current execution list
- * @returns New list with delays decremented (except for cascade entries)
+ * @returns New list with all delays decremented
  */
 export function decrementDelays(
   list: ExecutionEntry[]
 ): ExecutionEntry[] {
   return list.map((e) => ({
     ...e,
-    // Only decrement if NOT added during cascade
-    remainingDelay: e.addedDuringCascade ? e.remainingDelay : e.remainingDelay - 1,
-    // Reset flag for next tick
-    addedDuringCascade: false,
+    remainingDelay: e.remainingDelay - 1,
   }));
 }
 

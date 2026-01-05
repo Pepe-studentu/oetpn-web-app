@@ -22,7 +22,6 @@ export interface ExecutionEntry {
   remainingDelay: number;          // Ticks until execution (0 = ready to fire)
   tempMarking: TempMarking;        // Booked tokens from input places
   inputPlaceIds: string[];         // IDs of input places, sorted by arc priority (for token restoration)
-  addedDuringCascade: boolean;     // If true, skip decrement this tick (added mid-tick during cascade)
 }
 
 /**
@@ -85,6 +84,25 @@ export interface SimulationState {
   networkMessageQueue: QueuedNetworkMessage[];
   logs: LogEntry[];                // Execution log entries
   tickDuration: number;            // Milliseconds per tick (default: 1000)
+}
+
+/**
+ * Prediction state for visual cues
+ *
+ * Stores the prediction of what will happen in the next tick,
+ * along with the fingerprint of the state when the prediction was made.
+ */
+export interface PredictionState {
+  /** Transition IDs that will fire immediately in the next tick */
+  fireableNow: string[];
+  /** Transition IDs that are scheduled but waiting (remainingDelay > 0) */
+  scheduledDelayed: string[];
+  /** Arc IDs connected to fireable transitions */
+  fireableArcs: string[];
+  /** Arc IDs connected to scheduled transitions */
+  scheduledArcs: string[];
+  /** Fingerprint of the state when this prediction was computed */
+  fingerprint: import('../utils/fingerprint').SemanticFingerprint;
 }
 
 /**

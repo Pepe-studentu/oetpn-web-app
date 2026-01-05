@@ -1,5 +1,5 @@
 import { ReactFlowProvider } from 'reactflow';
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { Node, Edge } from 'reactflow';
 import Canvas from './components/Canvas';
 import type { CanvasRef } from './components/Canvas';
@@ -18,6 +18,7 @@ import {
 } from './utils/petriNetSerialization';
 import { validatePetriNet } from './utils/petriNetValidation';
 import { syncPlaceCounter, syncTransitionCounter } from './types';
+import { computeFingerprint, fingerprintEquals } from './utils/fingerprint';
 import './App.css';
 
 function App() {
@@ -194,6 +195,21 @@ function App() {
     netId,
     sendMessage
   );
+
+  // Compute current fingerprint to check if prediction is still valid
+  const currentFingerprint = useMemo(
+    () => computeFingerprint(nodes, edges, simulator.simulationState.executionList),
+    [nodes, edges, simulator.simulationState.executionList]
+  );
+
+  // Check if prediction is valid for current state
+  const validPrediction = useMemo(() => {
+    if (!simulator.prediction) return null;
+    if (!fingerprintEquals(currentFingerprint, simulator.prediction.fingerprint)) {
+      return null; // State changed, prediction invalid
+    }
+    return simulator.prediction;
+  }, [simulator.prediction, currentFingerprint]);
 
   // Save handler
   const handleSave = useCallback(async () => {
@@ -388,7 +404,8 @@ function App() {
   }, [hasUnsavedChanges]);
 
   const topHeight = topCollapsed ? 0 : 15;
-  const middleHeight = 100 - topHeight - bottomHeight;
+  const handleHeight = 0.5; // Resize handle ~4px out of ~800px viewport
+  const middleHeight = 100 - topHeight - bottomHeight - handleHeight;
 
   return (
     <ReactFlowProvider>
@@ -396,7 +413,7 @@ function App() {
         className="app-grid"
         ref={containerRef}
         style={{
-          gridTemplateRows: `${topHeight}% ${middleHeight}% ${bottomHeight}%`,
+          gridTemplateRows: `${topHeight}% ${middleHeight}% ${handleHeight}% ${bottomHeight}%`,
         }}
       >
         {/* Top Panel - Collapsible */}
@@ -439,6 +456,7 @@ function App() {
               onEdgeSelect={handleEdgeSelect}
               onNodesUpdate={handleNodesUpdate}
               onEdgesUpdate={handleEdgesUpdate}
+              highlightData={validPrediction}
             />
           </div>
           <div className="right-panel-container">

@@ -30,6 +30,27 @@
   box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.4);
 }
 
+/* Simulation highlight: fireable (will fire immediately) - green */
+.transition-node.highlight-fireable .transition-rect {
+  background-color: #4CAF50;
+  box-shadow: 0 0 12px 4px rgba(76, 175, 80, 0.6);
+}
+
+/* Simulation highlight: scheduled (has delay > 0) - orange */
+.transition-node.highlight-scheduled .transition-rect {
+  background-color: #FF9800;
+  box-shadow: 0 0 12px 4px rgba(255, 152, 0, 0.6);
+}
+
+/* Selection takes priority over highlight */
+.transition-node.selected.highlight-fireable .transition-rect {
+  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.4), 0 0 12px 4px rgba(76, 175, 80, 0.6);
+}
+
+.transition-node.selected.highlight-scheduled .transition-rect {
+  box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.4), 0 0 12px 4px rgba(255, 152, 0, 0.6);
+}
+
 .transition-label {
   position: absolute;
   top: 100%;

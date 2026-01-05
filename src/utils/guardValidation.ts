@@ -178,6 +178,17 @@ function validateActivation(
       // No additional validation needed for Clear
       break;
 
+    case 'SendOverNetwork':
+      // Validate input reference
+      const sendInputRef = (activation as any).input;
+      if (sendInputRef.number < 1 || sendInputRef.number > inputCount) {
+        errors.push({
+          ...errorContext,
+          message: `SendOverNetwork: Input${sendInputRef.number} invalid (transition ${transition.name} has ${inputCount} inputs)`,
+        });
+      }
+      break;
+
     default:
       errors.push({
         ...errorContext,
