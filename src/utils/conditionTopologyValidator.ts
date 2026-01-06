@@ -199,7 +199,7 @@ export function validateConditionTopology(
         // Token-level properties
         if (propAccess.object.type === 'TokenAccess') {
           // Car token properties
-          const carProps = ['model', 'number', 'color', 'targets', 'isBus', 'isTaxi', 'isPriority'];
+          const carProps = ['model', 'color', 'targets', 'isBus', 'isTaxi', 'isPriority'];
 
           if (carProps.includes(property)) {
             if (placeInfo.placeType !== 'car') {
@@ -342,7 +342,6 @@ export function validateConditionTopology(
 
     // Check that the root expression is boolean (conditions must be boolean)
     const rootType = getExpressionType(ast, inputMap);
-    console.log('[TopologyValidator] Root expression type:', rootType);
     if (rootType !== 'boolean' && rootType !== 'unknown') {
       errors.push({
         message: `Condition must be a boolean expression. Root expression is type '${rootType}'.`,
@@ -350,7 +349,6 @@ export function validateConditionTopology(
     }
   }
 
-  console.log('[TopologyValidator] Final errors:', errors);
   return errors;
 }
 

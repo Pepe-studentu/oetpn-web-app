@@ -128,23 +128,16 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
   // Expose method to parent to save any open activation
   useImperativeHandle(ref, () => ({
     saveOpenActivation: (): boolean => {
-      console.log('[ActivationsList] saveOpenActivation called');
-      console.log('[ActivationsList] activationBuilderRef.current:', activationBuilderRef.current);
-      console.log('[ActivationsList] editingIndex:', editingIndex);
-      console.log('[ActivationsList] showAddBuilder:', showAddBuilder);
       if (activationBuilderRef.current) {
         const result = activationBuilderRef.current.triggerSave();
-        console.log('[ActivationsList] triggerSave returned:', result);
         return result;
       }
-      console.log('[ActivationsList] No open activation, returning true');
       return true; // No open activation = success
     },
   }));
 
   // Validate activations whenever they or inputPlaces change
   useEffect(() => {
-    console.log('[ActivationsList] Validation check - activations.length:', activations.length);
     if (activations.length > 0) {
       const errors = validateActivations(activations, inputPlaces);
       const errorMessages = errors.map((e) => e.message);
@@ -153,13 +146,11 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
       // Notify parent of validation status
       if (onValidationChange) {
         const isValid = errors.length === 0;
-        console.log('[ActivationsList] Calling onValidationChange with:', isValid, 'errors:', errors.length);
         onValidationChange(isValid);
       }
     } else {
       setValidationErrors([]);
       if (onValidationChange) {
-        console.log('[ActivationsList] No activations, calling onValidationChange with: false');
         onValidationChange(false); // No activations is invalid
       }
     }

@@ -71,8 +71,5 @@ export const executeSendOverNetwork: ExecutorFn = (
       data: clonedToken.value,
     });
 
-    console.log(
-      `[SendOverNetwork] Sent ${clonedToken.type} token from ${inputPlace.name} to ${activation.targetNet}/${activation.targetPlace}`
-    );
-  });
+    });
 };

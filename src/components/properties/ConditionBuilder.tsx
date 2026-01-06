@@ -39,17 +39,7 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
     const isEmpty = condition.text.trim() === '';
     const isValid = !isEmpty && !hasParseError && !hasTopologyError && localAst !== null;
 
-    console.log('[ConditionBuilder] Validation check:', {
-      isEmpty,
-      hasParseError,
-      hasTopologyError,
-      hasAst: localAst !== null,
-      isValid,
-      conditionText: condition.text.substring(0, 50)
-    });
-
     if (onValidationChange) {
-      console.log('[ConditionBuilder] Calling onValidationChange with:', isValid);
       onValidationChange(isValid);
     }
   }, [localParseError, topologyErrors, localAst, condition.text, onValidationChange]);
@@ -62,10 +52,7 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
   }, [condition.text, condition.ast, condition.parseError]);
 
   const parseAndValidate = (textToParse: string) => {
-    console.log('[ConditionBuilder] parseAndValidate called with text:', textToParse);
-
     if (textToParse.trim() === '') {
-      console.log('[ConditionBuilder] Empty text, clearing condition');
       setLocalAst(null);
       setLocalParseError(undefined);
       onChange({
@@ -78,17 +65,11 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
     }
 
     // Parse the condition
-    console.log('[ConditionBuilder] Parsing condition...');
     try {
       const ast = parseCondition(textToParse);
-      console.log('[ConditionBuilder] Parse SUCCESS, AST:', ast);
-
       // Parsing succeeded - now validate topology
-      console.log('[ConditionBuilder] Validating topology...');
-
       // Warn if no inputs are connected
       if (inputPlaces.length === 0) {
-        console.log('[ConditionBuilder] WARNING: No inputs connected to transition');
         setTopologyErrors(['⚠ This transition has no input arcs. Connect places to validate references.']);
         setLocalAst(ast);
         setLocalParseError(undefined);
@@ -102,11 +83,8 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
       }
 
       const topoErrors = validateConditionTopology(ast, inputPlaces);
-      console.log('[ConditionBuilder] Topology errors:', topoErrors);
-
       if (topoErrors.length > 0) {
         // Topology validation failed
-        console.log('[ConditionBuilder] Topology validation FAILED');
         setTopologyErrors(topoErrors.map((e) => e.message));
         setLocalAst(ast);
         setLocalParseError(undefined);
@@ -118,7 +96,6 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
         });
       } else {
         // All validation passed
-        console.log('[ConditionBuilder] All validation PASSED');
         setTopologyErrors([]);
         setLocalAst(ast);
         setLocalParseError(undefined);
@@ -131,7 +108,6 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
       }
     } catch (error) {
       // Parsing failed
-      console.log('[ConditionBuilder] Parse FAILED:', (error as Error).message);
       const errorMessage = (error as Error).message;
       setTopologyErrors([]);
       setLocalAst(null);
@@ -148,7 +124,6 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
   // Parse condition on mount if it has text but no AST
   useEffect(() => {
     if (condition.text.trim() !== '' && condition.ast === null && !condition.parseError) {
-      console.log('[ConditionBuilder] Parsing condition on mount');
       parseAndValidate(condition.text);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -157,15 +132,11 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
   // Auto-focus the textarea if requested (for new guards)
   useEffect(() => {
     if (autoFocus && textareaRef.current) {
-      console.log('[ConditionBuilder] Auto-focusing condition textarea');
       textareaRef.current.focus();
     }
   }, [autoFocus]);
 
   const handleBlur = () => {
-    console.log('[ConditionBuilder] handleBlur called');
-    console.log('[ConditionBuilder] text:', text);
-    console.log('[ConditionBuilder] inputPlaces:', inputPlaces);
     parseAndValidate(text);
   };
 

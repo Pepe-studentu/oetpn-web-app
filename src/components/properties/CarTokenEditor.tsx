@@ -16,7 +16,9 @@ const CarTokenEditor: React.FC<CarTokenEditorProps> = ({ token, onChange }) => {
   };
 
   const handleTargetsChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const targets = e.target.value.split('\n').filter((t) => t.trim());
+    // Just split by newline without filtering - preserve all lines including empty ones
+    // This allows the user to see newlines they created
+    const targets = e.target.value.split('\n');
     handleFieldChange('targets', targets);
   };
 
@@ -29,16 +31,6 @@ const CarTokenEditor: React.FC<CarTokenEditorProps> = ({ token, onChange }) => {
           value={token.value.model}
           onChange={(e) => handleFieldChange('model', e.target.value)}
           placeholder="e.g., BMW, Bus, Taxi"
-        />
-      </div>
-
-      <div className="field">
-        <label>Number (Plate):</label>
-        <input
-          type="text"
-          value={token.value.number}
-          onChange={(e) => handleFieldChange('number', e.target.value)}
-          placeholder="e.g., XY123"
         />
       </div>
 
@@ -66,12 +58,7 @@ const CarTokenEditor: React.FC<CarTokenEditorProps> = ({ token, onChange }) => {
           value={token.value.targets.join('\n')}
           onChange={handleTargetsChange}
           onKeyDown={(e) => {
-            // todo: it still is not working
-            // Allow Enter to create newlines in textarea, don't propagate
-            if (e.key === 'Enter') {
-              e.stopPropagation();
-            }
-          }}
+            }}
           placeholder="exit_north&#10;main_road&#10;destination"
         />
       </div>

@@ -13,8 +13,21 @@ interface TokenListProps {
 // Helper function to format token for display
 function formatToken(token: Token): string {
   switch (token.type) {
-    case 'car':
-      return `${token.value.model} (${token.value.number})`;
+    case 'car': {
+      const car = token.value;
+      // Determine emoji based on car type
+      let emoji = '🚗'; // regular car
+      if (car.isPriority) {
+        emoji = '🚓'; // police
+      } else if (car.isTaxi) {
+        emoji = '🚕'; // taxi
+      } else if (car.isBus) {
+        emoji = '🚌'; // bus
+      }
+      // Format targets (destinations)
+      const targetsStr = car.targets.filter(t => t.trim()).join(', ');
+      return `${emoji} ${car.model}${targetsStr ? ': ' + targetsStr : ''}`;
+    }
     case 'integer':
     case 'float':
     case 'string':
@@ -43,7 +56,6 @@ function createEmptyToken(type: PlaceData['type']): Token {
         type: 'car',
         value: {
           model: '',
-          number: '',
           color: '#000000',
           targets: [],
           isBus: false,
@@ -86,37 +98,57 @@ const TokenList: React.FC<TokenListProps> = ({ tokens, placeType, onChange, capa
 
   const canAddToken = capacity === undefined || tokens.length < capacity;
 
+  // If we're editing or adding, show the editor in full panel mode
+  if (editingIndex !== null) {
+    return (
+      <div className="token-list">
+        <div className="token-editor-full">
+          <TokenEditor
+            token={tokens[editingIndex]}
+            placeType={placeType}
+            onSave={(t) => handleEdit(editingIndex, t)}
+            onCancel={() => setEditingIndex(null)}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (showAddDialog) {
+    return (
+      <div className="token-list">
+        <div className="token-editor-full">
+          <TokenEditor
+            token={createEmptyToken(placeType)}
+            placeType={placeType}
+            onSave={handleAdd}
+            onCancel={() => setShowAddDialog(false)}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="token-list">
       <div className="token-items">
         {tokens.map((token, index) => (
           <div key={index} className="token-item">
-            {editingIndex === index ? (
-              <TokenEditor
-                token={token}
-                placeType={placeType}
-                onSave={(t) => handleEdit(index, t)}
-                onCancel={() => setEditingIndex(null)}
-              />
-            ) : (
-              <>
-                <span className="token-display">{formatToken(token)}</span>
-                <div className="token-actions">
-                  <button
-                    className="edit-btn"
-                    onClick={() => setEditingIndex(index)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="delete-btn"
-                    onClick={() => handleDelete(index)}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </>
-            )}
+            <span className="token-display">{formatToken(token)}</span>
+            <div className="token-actions">
+              <button
+                className="edit-btn"
+                onClick={() => setEditingIndex(index)}
+              >
+                Edit
+              </button>
+              <button
+                className="delete-btn"
+                onClick={() => handleDelete(index)}
+              >
+                Delete
+              </button>
+            </div>
           </div>
         ))}
         {tokens.length === 0 && (
@@ -124,22 +156,13 @@ const TokenList: React.FC<TokenListProps> = ({ tokens, placeType, onChange, capa
         )}
       </div>
 
-      {showAddDialog ? (
-        <TokenEditor
-          token={createEmptyToken(placeType)}
-          placeType={placeType}
-          onSave={handleAdd}
-          onCancel={() => setShowAddDialog(false)}
-        />
-      ) : (
-        <button
-          className="add-token-btn"
-          onClick={() => setShowAddDialog(true)}
-          disabled={!canAddToken}
-        >
-          + Add Token
-        </button>
-      )}
+      <button
+        className="add-token-btn"
+        onClick={() => setShowAddDialog(true)}
+        disabled={!canAddToken}
+      >
+        + Add Token
+      </button>
     </div>
   );
 };

@@ -10,8 +10,6 @@ interface BottomPanelProps {
 const BottomPanel: React.FC<BottomPanelProps> = ({ logs, currentTick }) => {
   const logEndRef = useRef<HTMLDivElement>(null);
 
-  console.log('[BottomPanel] Received logs:', logs.length, 'entries', logs);
-
   // Auto-scroll to bottom when new logs arrive
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' });

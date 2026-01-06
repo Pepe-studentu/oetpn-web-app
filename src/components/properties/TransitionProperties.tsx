@@ -71,18 +71,13 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
 
   // Memoize input places calculation to avoid recalculation on every render
   const inputPlaces = useMemo(() => {
-    console.log('[TransitionProperties] inputPlaces recalculated for:', node.id);
     // Find all input arcs (edges pointing to this transition)
     const inputArcs = edges
       .filter((e) => e.target === node.id)
       .sort((a, b) => (a.data?.priority || 0) - (b.data?.priority || 0)); // Sort by priority
 
-    console.log('[TransitionProperties] inputArcs:', inputArcs);
-
     const result = inputArcs.map((arc, index) => {
       const placeNode = nodes.find((n) => n.id === arc.source) as Node<PlaceData> | undefined;
-
-      console.log('[TransitionProperties] Arc', index, ':', arc.source, placeNode?.data.name, placeNode?.data.type);
 
       return {
         number: index + 1, // 1-based input numbering
@@ -92,7 +87,6 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
       };
     });
 
-    console.log('[TransitionProperties] Final inputPlaces:', result);
     return result;
   }, [node.id, edges, nodes]);
 

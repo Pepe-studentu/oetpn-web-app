@@ -103,9 +103,6 @@ export function checkTransition(
 
       if (result) {
         // Guard matched!
-        console.log(
-          `[TransitionChecker] ${transition.name}: Guard "${guard.description || guard.id}" matched`
-        );
         return { guard, inputs, outputs, matchedCarTarget: context.matchedCarTarget };
       }
       // Clear any previous errors since evaluation succeeded

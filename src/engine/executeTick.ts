@@ -75,15 +75,6 @@ export function executeTick(input: TickInput): TickOutput {
   const state = cloneTickState(input);
   const logs: LogEntry[] = [];
 
-  console.log(
-    '[executeTick] INPUT - Places:',
-    state.places.map((p) => ({ id: p.id, name: p.name, tokens: p.count, ids: p.tokens.map((t) => t.value) }))
-  );
-  console.log(
-    '[executeTick] INPUT - Transitions:',
-    state.transitions.map((t) => ({ id: t.id, name: t.name }))
-  );
-
   const nextTick = state.currentTick + 1;
   logMessage(logs, nextTick, 'info', 'state', `========== TICK ${nextTick} START ==========`);
 
@@ -140,11 +131,6 @@ export function executeTick(input: TickInput): TickOutput {
   state.executionList = cleanup(state.executionList);
 
   logMessage(logs, nextTick, 'info', 'state', `========== TICK ${nextTick} END ==========`);
-
-  console.log(
-    '[executeTick] OUTPUT - Places:',
-    state.places.map((p) => ({ id: p.id, name: p.name, tokens: p.count, ids: p.tokens.map((t) => t.value) }))
-  );
 
   return {
     places: state.places,
@@ -324,8 +310,7 @@ function checkAllTransitions(
         // Store matched car target for later consumption
         if (result.matchedCarTarget) {
           (entry as any).matchedCarTarget = result.matchedCarTarget;
-          console.log(`[executeTick] Stored matchedCarTarget "${result.matchedCarTarget}" in entry for immediate transition ${transition.name}`);
-        }
+          }
 
         // Consume tokens from places (non-constant only)
         result.inputs.forEach((inputPlace) => {
@@ -474,8 +459,7 @@ function executeReadyTransitions(
         // Store matched car target for later consumption (from re-check)
         if (recheckResult.matchedCarTarget) {
           (bookedEntry as any).matchedCarTarget = recheckResult.matchedCarTarget;
-          console.log(`[executeTick] Stored matchedCarTarget "${recheckResult.matchedCarTarget}" in bookedEntry for delayed transition ${transition.name}`);
-        }
+          }
 
         // Consume tokens from places (non-constant only)
         recheckResult.inputs.forEach((inputPlace) => {
@@ -561,11 +545,6 @@ function executeTransition(
   const logs: LogEntry[] = [];
   let updatedPlaces = deepClonePlaces(places);
 
-  console.log(
-    `[executeTransition] Starting transition ${entry.transitionId}, places before:`,
-    updatedPlaces.map((p) => ({ id: p.id, name: p.name, tokens: p.count }))
-  );
-
   // Find transition
   const transition = transitions.find((t) => t.id === entry.transitionId);
   if (!transition) {
@@ -594,15 +573,6 @@ function executeTransition(
     return place;
   });
 
-  console.log(
-    `[executeTransition] Output arcs for ${entry.transitionId}:`,
-    outputArcs.map((a) => ({ source: a.source, target: a.target }))
-  );
-  console.log(
-    `[executeTransition] Output places for ${entry.transitionId}:`,
-    outputs.map((p) => ({ id: p.id, name: p.name }))
-  );
-
   // Build inputs from TempMarking
   const inputs = Array.from(entry.tempMarking.entries())
     .sort((a, b) => a[0] - b[0])
@@ -613,11 +583,6 @@ function executeTransition(
       tokens,
       count: tokens.length,
     }));
-
-  console.log(
-    `[executeTransition] Inputs from tempMarking for ${entry.transitionId}:`,
-    inputs.map((i) => ({ id: i.id, tokens: i.count }))
-  );
 
   // Create snapshot for consistent reading across all activations
   const snapshot = createInputSnapshot(inputs);
@@ -632,20 +597,8 @@ function executeTransition(
         transitionTags: transition.tags,
       };
 
-      console.log(
-        `[executeTransition] Executing activation ${activation.id} for transition ${entry.transitionId}`,
-        `Context:`, {
-          matchedCarTarget: context.matchedCarTarget,
-          transitionTags: context.transitionTags,
-          entryMatchedCarTarget: entry.matchedCarTarget
-        }
-      );
       executeActivation(activation, snapshot, outputs, context);
-      console.log(
-        `[executeTransition] After activation - outputs have tokens:`,
-        outputs.map((p) => ({ id: p.id, tokens: p.count }))
-      );
-    } catch (err) {
+      } catch (err) {
       logMessage(
         logs,
         tick,
@@ -670,9 +623,6 @@ function executeTransition(
       const originalPlace = updatedPlaces.find((p) => p.id === originalPlaceId);
       
       if (originalPlace) {
-        console.log(
-          `[executeTransition] Restoring ${input.tokens.length} remaining tokens from Input${inputNumber} to ${originalPlace.name}`
-        );
         originalPlace.tokens.push(...input.tokens);
         originalPlace.count = originalPlace.tokens.length;
       }
@@ -685,11 +635,6 @@ function executeTransition(
     'info',
     'transition',
     `${entry.transitionName} fired (${guard.description || 'default guard'})`
-  );
-
-  console.log(
-    `[executeTransition] FINAL places after transition ${entry.transitionId}:`,
-    updatedPlaces.map((p) => ({ id: p.id, name: p.name, tokens: p.count, ids: p.tokens.map((t) => t.value) }))
   );
 
   return { places: updatedPlaces, logs };
@@ -849,8 +794,7 @@ function logMessage(
   } else if (level === 'warning') {
     console.warn(prefix, message, details);
   } else {
-    console.log(prefix, message, details);
-  }
+    }
 }
 
 /**

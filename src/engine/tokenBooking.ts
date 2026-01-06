@@ -47,10 +47,7 @@ export function bookTokens(
     tempMarking.set(arcPriority, clonedTokens);
     inputPlaceIds.push(inputPlace.id);
 
-    console.log(
-      `[TokenBooking] Booked ${clonedTokens.length} tokens from ${inputPlace.name} (priority ${arcPriority})`
-    );
-  });
+    });
 
   return {
     transitionId,

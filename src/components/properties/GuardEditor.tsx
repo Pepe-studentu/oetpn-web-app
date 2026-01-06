@@ -41,18 +41,13 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
   // Save guard after state updates when pendingSave is true
   useEffect(() => {
     if (pendingSave) {
-      console.log('[GuardEditor] pendingSave useEffect fired - checking validation with updated state');
-
       // Check validation with the updated guard state
       const conditionValid =
         editedGuard.condition.ast !== null &&
         editedGuard.condition.text.trim() !== '';
       const activationsValid = editedGuard.activations.length > 0;
 
-      console.log('[GuardEditor] Validation check - condition:', conditionValid, 'activations:', activationsValid);
-
       if (conditionValid && activationsValid) {
-        console.log('[GuardEditor] All valid - saving guard:', editedGuard);
         onSave(editedGuard);
         setPendingSave(false);
       } else {
@@ -61,7 +56,6 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
         if (!conditionValid) errors.push('• Condition is empty or invalid');
         if (!activationsValid) errors.push('• At least one activation is required');
 
-        console.log('[GuardEditor] Validation failed:', errors);
         alert('Cannot save guard:\n\n' + errors.join('\n'));
         setPendingSave(false);
       }
@@ -96,23 +90,17 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
   };
 
   const handleSave = () => {
-    console.log('[GuardEditor] handleSave called');
-
     // Try to save any open activation (validates it)
     if (activationsListRef.current) {
-      console.log('[GuardEditor] Calling saveOpenActivation...');
       const activationSaved = activationsListRef.current.saveOpenActivation();
-      console.log('[GuardEditor] activationSaved:', activationSaved);
       if (!activationSaved) {
         // Activation has validation errors, don't proceed
         // Errors are displayed in ActivationBuilder
-        console.log('[GuardEditor] Activation validation failed, aborting save');
         return;
       }
     }
 
     // Mark that we want to save after state updates
-    console.log('[GuardEditor] Setting pendingSave to true...');
     setPendingSave(true);
   };
 

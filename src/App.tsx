@@ -92,15 +92,6 @@ function App() {
 
   // Sync nodes and edges from Canvas
   const handleNodesUpdate = useCallback((newNodes: Node[]) => {
-    console.log(
-      '[App] handleNodesUpdate called with nodes:',
-      newNodes
-        .filter((n) => n.type === 'place')
-        .map((n) => {
-          const data = n.data as PlaceData;
-          return { id: n.id, name: data.name, tokens: data.count };
-        })
-    );
     setNodes(newNodes);
     setHasUnsavedChanges(true);
     // Update history status
@@ -130,7 +121,6 @@ function App() {
   // Handle incoming network messages from BroadcastChannel
   // Route directly to simulator's queue - let executeTick process with FIFO semantics
   const handleNetworkMessage = useCallback((message: NetworkMessage) => {
-    console.log(`[Network] Received from ${message.sourceNet}:`, message);
     if (simulatorRef.current?.queueNetworkMessage) {
       simulatorRef.current.queueNetworkMessage({
         sourceNet: message.sourceNet,
@@ -226,8 +216,7 @@ function App() {
         await writable.close();
 
         setHasUnsavedChanges(false);
-        console.log(`[File] Saved: ${netName}.oetpn.json`);
-      } catch (err) {
+        } catch (err) {
         // User cancelled or error
         if ((err as Error).name !== 'AbortError') {
           console.error('[File] Save error:', err);
@@ -244,8 +233,7 @@ function App() {
       URL.revokeObjectURL(url);
 
       setHasUnsavedChanges(false);
-      console.log(`[File] Downloaded: ${netName}.oetpn.json`);
-    }
+      }
   }, [netId, netName]);
 
   // Load handler
@@ -307,8 +295,7 @@ function App() {
         setHasUnsavedChanges(false);
         setSelectedElement({ type: null, id: null });
 
-        console.log(`[File] Loaded: ${net.name}`);
-      } catch (err) {
+        } catch (err) {
         alert(`Failed to load: ${(err as Error).message}`);
       }
     };

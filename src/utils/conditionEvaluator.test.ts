@@ -311,12 +311,12 @@ describe('Condition Evaluator', () => {
       expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(false);
     });
 
-    it('should check all targets of first car', () => {
+    it('should only check first target of first car', () => {
       const carPlace = createCarPlace('p1', 'Cars', [
         createCar('CarA', ['Station1', 'Station2']),
       ]);
-      const context = createContext([carPlace], ['Station2']); // Second target in car's list
-      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(true); // Any target can match
+      const context = createContext([carPlace], ['Station1']); // Only first target is checked
+      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(true);
     });
 
     it('should check only first car, not any car', () => {
@@ -329,13 +329,13 @@ describe('Condition Evaluator', () => {
       expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(false); // Only first car (CarA) checked, not CarB
     });
 
-    it('should find match in first car targets list', () => {
+    it('should not match if first target is not in transition tags', () => {
       const carPlace = createCarPlace('p1', 'Cars', [
         createCar('CarA', ['Station1', 'Station2', 'Station3']),
         createCar('CarB', ['Station4']),
       ]);
-      const context = createContext([carPlace], ['Station2']);
-      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(true); // First car has Station2 in targets
+      const context = createContext([carPlace], ['Station2', 'Station3']); // Station2 and Station3 exist but not Station1
+      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(false); // First target (Station1) doesn't match
     });
 
     it('should throw on non-Car place', () => {
@@ -346,29 +346,18 @@ describe('Condition Evaluator', () => {
       );
     });
 
-    it('should store matched target in context for consumption', () => {
+    it('should store first target in context when it matches', () => {
       const carPlace = createCarPlace('p1', 'Cars', [
         createCar('CarA', ['Station1', 'Station2', 'Station3']),
       ]);
-      const context = createContext([carPlace], ['Station2']);
+      const context = createContext([carPlace], ['Station1']);
       const ast = parseCondition('$1.hasCarForMe');
       const result = evaluateCondition(ast, context);
 
       expect(result).toBe(true);
-      expect(context.matchedCarTarget).toBe('Station2'); // First matching target is stored
+      expect(context.matchedCarTarget).toBe('Station1'); // First target is stored
     });
 
-    it('should store first matching target when multiple match', () => {
-      const carPlace = createCarPlace('p1', 'Cars', [
-        createCar('CarA', ['Station1', 'Station2', 'Station3']),
-      ]);
-      const context = createContext([carPlace], ['Station2', 'Station3']); // Both in transition tags
-      const ast = parseCondition('$1.hasCarForMe');
-      const result = evaluateCondition(ast, context);
-
-      expect(result).toBe(true);
-      expect(context.matchedCarTarget).toBe('Station2'); // First match in car's targets list
-    });
   });
 
   describe('Car Routing Condition', () => {

@@ -48,14 +48,11 @@ export function useBroadcastChannel({
       }
     };
 
-    console.log(`[BroadcastChannel] Joined as "${myNetId}"`);
-
     // Cleanup on unmount or netId change
     return () => {
       channel.close();
       channelRef.current = null;
-      console.log(`[BroadcastChannel] Left "${myNetId}"`);
-    };
+      };
   }, [myNetId, onMessageReceived]);
 
   // Send message function
@@ -73,11 +70,7 @@ export function useBroadcastChannel({
       };
 
       channelRef.current.postMessage(fullMessage);
-      console.log(
-        `[BroadcastChannel] Sent to "${message.targetNet}":`,
-        message
-      );
-    },
+      },
     [myNetId]
   );
 

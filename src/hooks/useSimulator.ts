@@ -114,20 +114,6 @@ export function useSimulator(
 
     const arcData = extractEdges();
 
-    console.log('===== STEP START =====');
-    console.log(
-      '[useSimulator] BEFORE executeTick - Places:',
-      places.map((p) => ({ id: p.id, name: p.name, tokens: p.count, ids: p.tokens.map((t) => t.value) }))
-    );
-    console.log(
-      '[useSimulator] BEFORE executeTick - Transitions:',
-      transitions.map((t) => ({ id: t.id, name: t.name }))
-    );
-    console.log(
-      '[useSimulator] BEFORE executeTick - Edges:',
-      arcData.map((e) => ({ id: e.id, source: e.source, target: e.target }))
-    );
-
     const tickInput: TickInput = {
       places,
       transitions,
@@ -142,15 +128,7 @@ export function useSimulator(
     // Call pure engine
     const output = executeTick(tickInput);
 
-    console.log(
-      '[useSimulator] AFTER executeTick - Places:',
-      output.places.map((p) => ({ id: p.id, name: p.name, tokens: p.count, ids: p.tokens.map((t) => t.value) }))
-    );
-    console.log('[useSimulator] AFTER executeTick - currentTick:', output.currentTick);
-    console.log('[useSimulator] AFTER executeTick - executionList length:', output.executionList.length);
-
     // Update simulation state (tick counter, execution list, etc.)
-    console.log('[useSimulator] Setting state with logs:', output.logs.length, 'entries', output.logs);
     setSimulationState({
       mode: 'paused',
       currentTick: output.currentTick,
@@ -161,7 +139,6 @@ export function useSimulator(
     });
 
     // Update Canvas state (creates single undo entry)
-    console.log('[useSimulator] Calling updateAllPlaces');
     callbacks.updateAllPlaces(output.places);
 
     // Compute prediction for next step (visual cues)
@@ -199,9 +176,7 @@ export function useSimulator(
       fingerprint,
     });
 
-    console.log('[useSimulator] Prediction computed:', predictionResult);
-    console.log('===== STEP END =====');
-  }, [
+    }, [
     simulationState,
     extractPlacesAndTransitions,
     extractEdges,
@@ -270,8 +245,7 @@ export function useSimulator(
       fingerprint,
     });
 
-    console.log('[useSimulator] Reset - Prediction computed:', predictionResult);
-  }, [extractPlacesAndTransitions, extractEdges, callbacks, netId]);
+    }, [extractPlacesAndTransitions, extractEdges, callbacks, netId]);
 
   /**
    * Stop auto-play mode
@@ -406,8 +380,7 @@ export function useSimulator(
         fingerprint,
       });
 
-      console.log('[useSimulator] Network message queued, prediction updated:', predictionResult);
-    },
+      },
     [
       simulationState.networkMessageQueue,
       simulationState.executionList,

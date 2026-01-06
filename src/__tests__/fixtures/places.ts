@@ -9,11 +9,14 @@ import type { Token } from '../../types';
  * Create a float place with given values
  */
 export function createFloatPlace(id: string, name: string, values: number[], capacity?: number) {
+  const tokens = values.map((v): Token => ({ type: 'float', value: v }));
   return {
     id,
     name,
-    type: 'float',
-    tokens: values.map((v): Token => ({ type: 'float', value: v })),
+    type: 'float' as const,
+    tokens,
+    initialTokens: tokens.map((t) => ({ ...t })), // Deep clone for initialTokens
+    isConstant: false,
     count: values.length,
     capacity,
   };
@@ -23,11 +26,14 @@ export function createFloatPlace(id: string, name: string, values: number[], cap
  * Create an integer place with given values
  */
 export function createIntegerPlace(id: string, name: string, values: number[], capacity?: number) {
+  const tokens = values.map((v): Token => ({ type: 'integer', value: v }));
   return {
     id,
     name,
-    type: 'integer',
-    tokens: values.map((v): Token => ({ type: 'integer', value: v })),
+    type: 'integer' as const,
+    tokens,
+    initialTokens: tokens.map((t) => ({ ...t })),
+    isConstant: false,
     count: values.length,
     capacity,
   };
@@ -37,11 +43,14 @@ export function createIntegerPlace(id: string, name: string, values: number[], c
  * Create a string place with given values
  */
 export function createStringPlace(id: string, name: string, values: string[]) {
+  const tokens = values.map((v): Token => ({ type: 'string', value: v }));
   return {
     id,
     name,
-    type: 'string',
-    tokens: values.map((v): Token => ({ type: 'string', value: v })),
+    type: 'string' as const,
+    tokens,
+    initialTokens: tokens.map((t) => ({ ...t })),
+    isConstant: false,
     count: values.length,
   };
 }
@@ -50,11 +59,14 @@ export function createStringPlace(id: string, name: string, values: string[]) {
  * Create a boolean place with given values
  */
 export function createBooleanPlace(id: string, name: string, values: boolean[]) {
+  const tokens = values.map((v): Token => ({ type: 'boolean', value: v }));
   return {
     id,
     name,
-    type: 'boolean',
-    tokens: values.map((v): Token => ({ type: 'boolean', value: v })),
+    type: 'boolean' as const,
+    tokens,
+    initialTokens: tokens.map((t) => ({ ...t })),
+    isConstant: false,
     count: values.length,
   };
 }
@@ -63,11 +75,14 @@ export function createBooleanPlace(id: string, name: string, values: boolean[]) 
  * Create a Car place with given car tokens
  */
 export function createCarPlace(id: string, name: string, cars: any[], capacity?: number) {
+  const tokens = cars.map((car): Token => ({ type: 'car', value: car }));
   return {
     id,
     name,
-    type: 'car',
-    tokens: cars.map((car): Token => ({ type: 'car', value: car })),
+    type: 'car' as const,
+    tokens,
+    initialTokens: tokens.map((t) => ({ ...t })),
+    isConstant: false,
     count: cars.length,
     capacity,
   };

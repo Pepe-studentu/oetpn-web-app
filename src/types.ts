@@ -3,7 +3,6 @@ import type { Node, Edge } from 'reactflow';
 // Car token structure
 export interface CarToken {
   model: string;
-  number: string;
   color: string;
   targets: string[];
   isBus: boolean;

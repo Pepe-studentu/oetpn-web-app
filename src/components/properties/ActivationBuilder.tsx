@@ -95,9 +95,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
   // Expose triggerSave method to parent via ref
   useImperativeHandle(ref, () => ({
     triggerSave: (): boolean => {
-      console.log('[ActivationBuilder] triggerSave called');
       const result = handleSave();
-      console.log('[ActivationBuilder] handleSave returned:', result);
       return result;
     },
   }));
@@ -133,7 +131,6 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
   };
 
   const handleSave = (): boolean => {
-    console.log('[ActivationBuilder] handleSave called, type:', type);
     const newErrors: string[] = [];
 
     // Parse outputs for Move/Copy/Arithmetic
@@ -198,12 +195,9 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     }
 
     if (newErrors.length > 0) {
-      console.log('[ActivationBuilder] Validation errors:', newErrors);
       setErrors(newErrors);
       return false; // Validation failed
     }
-    console.log('[ActivationBuilder] Validation passed, calling onSave');
-
     // Build activation object
     const id = activation?.id || `act-${Date.now()}-${Math.random()}`;
     let newActivation: Activation;

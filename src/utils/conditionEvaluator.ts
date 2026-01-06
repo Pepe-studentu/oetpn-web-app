@@ -120,7 +120,7 @@ function evaluateTokenAccess(node: TokenAccess, context: EvaluationContext): any
 
   const token = place.tokens[node.index];
   // Return the token's value directly for arithmetic/comparisons
-  // For Car tokens, this returns the car object {model, number, color, ...}
+  // For Car tokens, this returns the car object {model, color, ...}
   // For primitive tokens (float, int, string, bool), this returns the primitive value
   return token.value;
 }
@@ -189,7 +189,7 @@ function evaluateTokenProperty(tokenValue: any, property: string): any {
   }
 
   // tokenValue is now the unwrapped value from the token
-  // For Car tokens: {model, number, color, isBus, ...}
+  // For Car tokens: {model, color, isBus, ...}
   // For primitive tokens: the primitive value (number, string, boolean)
 
   // Detect Car objects by checking if they have Car-specific properties
@@ -232,10 +232,9 @@ function evaluateTokenProperty(tokenValue: any, property: string): any {
  *
  * Rules:
  * - If transition has no tags: any car can pass (return true if count > 0)
- * - If transition has tags: check the first car's targets array in order until we find a match
- *   - If first car has a matching target, store it in context.matchedCarTarget and return true
- *   - Otherwise (first car has no matching target), return false
- *   - Only the first car's targets are checked
+ * - If transition has tags: check the first car's FIRST target
+ *   - If first car's first target matches a transition tag, return true
+ *   - Otherwise, return false
  */
 function evaluateHasCarForMe(place: any, transition: any, context: any): boolean {
   // Empty place - no cars available
@@ -255,26 +254,17 @@ function evaluateHasCarForMe(place: any, transition: any, context: any): boolean
     return place.count > 0;
   }
 
-  // Check only the first car's targets array for a match
+  // Check only the first car's FIRST target for a match
   if (place.tokens.length > 0) {
     const firstCar = place.tokens[0].value;
-    console.log('[hasCarForMe] Checking first car:', {
-      carTargets: firstCar.targets,
-      transitionTags: transition.tags,
-      placeName: place.name
-    });
-
     if (firstCar.targets && firstCar.targets.length > 0) {
-      // Iterate through all targets of the first car to find the FIRST match
-      for (const target of firstCar.targets) {
-        if (transition.tags.includes(target)) {
-          // Store the matched target in context for later consumption
-          context.matchedCarTarget = target;
-          console.log(`[hasCarForMe] MATCH FOUND! Setting matchedCarTarget to "${target}"`);
-          return true;
-        }
+      // Check only the first target of the first car
+      const firstTarget = firstCar.targets[0];
+      if (transition.tags.includes(firstTarget)) {
+        // Store the matched target in context for later consumption
+        context.matchedCarTarget = firstTarget;
+        return true;
       }
-      console.log('[hasCarForMe] No matching target found');
     }
   }
 
