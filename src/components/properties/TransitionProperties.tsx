@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import type { Node, Edge } from 'reactflow';
 import type { TransitionData, PlaceData } from '../../types';
 import GuardsList from './GuardsList';
-import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import './TransitionProperties.css';
 
 interface TransitionPropertiesProps {

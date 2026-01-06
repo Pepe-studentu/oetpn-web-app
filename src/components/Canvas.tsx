@@ -20,7 +20,6 @@ import {
   syncTransitionCounter,
 } from '../types';
 import { isValidConnection, getNextPriority } from '../utils/connectionUtils';
-import { createDefaultGuard } from '../models/guards';
 import CursorPreview from './CursorPreview';
 import { useHistory } from '../hooks/useHistory';
 import type { PredictionState } from '../engine/types';
@@ -571,7 +570,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
 
   // Handle edge click
   const handleEdgeClick = useCallback(
-    (_e: React.MouseEvent, edge: Edge) => {
+    (_e: React.MouseEvent, _edge: Edge) => {
       // React Flow handles selection automatically
     },
     []
@@ -649,20 +648,23 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
 
   // Handle node drag stop - defer history save to let React Flow finish cleanup
   const handleNodeDragStop = useCallback(
-    (_event: React.MouseEvent, node: Node) => {
-      if (dragStartPosition.current) {
-        const moved =
-          node.position.x !== dragStartPosition.current.x ||
-          node.position.y !== dragStartPosition.current.y;
-
-        if (moved) {
-          // Mark that we should save history on next effect cycle
-          shouldSaveDragHistoryRef.current = true;
-        }
-
-        dragStartPosition.current = null;
-        dragNodeIdRef.current = null;
+    (_event: React.MouseEvent | PointerEvent, node: Node | undefined) => {
+      // Guard against undefined node (shouldn't happen but protects against React Flow quirks)
+      if (!node || !dragStartPosition.current) {
+        return;
       }
+
+      const moved =
+        node.position.x !== dragStartPosition.current.x ||
+        node.position.y !== dragStartPosition.current.y;
+
+      if (moved) {
+        // Mark that we should save history on next effect cycle
+        shouldSaveDragHistoryRef.current = true;
+      }
+
+      dragStartPosition.current = null;
+      dragNodeIdRef.current = null;
     },
     []
   );

@@ -57,7 +57,7 @@ const CarTokenEditor: React.FC<CarTokenEditorProps> = ({ token, onChange }) => {
           rows={3}
           value={token.value.targets.join('\n')}
           onChange={handleTargetsChange}
-          onKeyDown={(e) => {
+          onKeyDown={(_e) => {
             }}
           placeholder="exit_north&#10;main_road&#10;destination"
         />

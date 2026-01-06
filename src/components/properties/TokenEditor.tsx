@@ -11,6 +11,11 @@ interface TokenEditorProps {
 }
 
 const TokenEditor: React.FC<TokenEditorProps> = ({ token, placeType, onSave, onCancel }) => {
+  // Guard against undefined token (shouldn't happen but protects against parent bugs)
+  if (!token) {
+    return <div className="error-message">Error: No token provided</div>;
+  }
+
   const [editedToken, setEditedToken] = useState<Token>(token);
   const [floatInputValue, setFloatInputValue] = useState<string>(
     token.type === 'float' ? String(token.value) : ''

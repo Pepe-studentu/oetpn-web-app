@@ -55,17 +55,6 @@ function createMoveActivation(): MoveActivation {
 }
 
 /**
- * Helper: Create a guard that always matches (true condition)
- */
-function createAlwaysMatchGuard(activation: MoveActivation): Guard {
-  return {
-    id: `guard-${Math.random()}`,
-    condition: createCondition('true'),
-    activations: [activation],
-  };
-}
-
-/**
  * Helper: Create a guard that uses hasCarForMe (car routing condition)
  */
 function createCarRoutingGuard(activation: MoveActivation): Guard {

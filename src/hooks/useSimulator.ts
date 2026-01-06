@@ -14,12 +14,13 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Node, Edge } from 'reactflow';
 import type { PlaceData, TransitionData, ArcData } from '../types';
-import { executeTick, type TickInput } from '../engine/executeTick';
+import { executeTick, type TickInput, generateNetStructureDump } from '../engine/executeTick';
 import { predictNextStep } from '../engine/predictNextStep';
 import type {
   SimulationState,
   QueuedNetworkMessage,
   PredictionState,
+  LogEntry,
 } from '../engine/types';
 import { createInitialSimulationState } from '../engine/types';
 import { computeFingerprint } from '../utils/fingerprint';
@@ -201,7 +202,17 @@ export function useSimulator(
     // Update Canvas state (creates single undo entry)
     callbacks.updateAllPlaces(resetPlaces);
 
-    // Reset simulation state
+    // Generate net structure dump logs
+    const dumpLines = generateNetStructureDump(resetPlaces, transitions, arcData);
+    const dumpLogs: LogEntry[] = dumpLines.map((line) => ({
+      tick: 0,
+      timestamp: Date.now(),
+      level: 'info' as const,
+      category: 'state' as const,
+      message: line,
+    }));
+
+    // Reset simulation state with dump logs
     const newExecutionList: import('../engine/types').ExecutionEntry[] = [];
     setSimulationState((prev) => ({
       ...prev,
@@ -209,7 +220,7 @@ export function useSimulator(
       currentTick: 0,
       executionList: newExecutionList,
       networkMessageQueue: [],
-      logs: [],
+      logs: dumpLogs,
     }));
 
     // Compute prediction for the reset state (visual cues)

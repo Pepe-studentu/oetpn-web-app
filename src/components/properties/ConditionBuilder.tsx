@@ -11,7 +11,6 @@ import './ConditionBuilder.css';
 interface ConditionBuilderProps {
   condition: Condition;
   onChange: (condition: Condition) => void;
-  inputCount: number;
   inputPlaces: InputPlaceInfo[];
   onValidationChange?: (isValid: boolean) => void;
   autoFocus?: boolean;
@@ -20,7 +19,6 @@ interface ConditionBuilderProps {
 const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
   condition,
   onChange,
-  inputCount,
   inputPlaces,
   onValidationChange,
   autoFocus = false,

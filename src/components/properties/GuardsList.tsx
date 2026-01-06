@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import type { Guard, Activation } from '../../models/guards';
-import { createDefaultGuard } from '../../models/guards';
 import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import GuardEditor from './GuardEditor';
 import './GuardsList.css';

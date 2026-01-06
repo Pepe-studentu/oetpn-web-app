@@ -360,7 +360,7 @@ function App() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  const topHeight = topCollapsed ? 0 : 15;
+  const topHeight = topCollapsed ? 0 : 9;
   const handleHeight = 0.5; // Resize handle ~4px out of ~800px viewport
   const middleHeight = 100 - topHeight - bottomHeight - handleHeight;
 

@@ -27,7 +27,6 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
   onCancel,
   inputCount,
   outputCount,
-  transitionId,
   inputPlaces,
 }) => {
   const [editedGuard, setEditedGuard] = useState<Guard>(
@@ -144,7 +143,6 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
             <ConditionBuilder
               condition={editedGuard.condition}
               onChange={handleConditionChange}
-              inputCount={inputCount}
               inputPlaces={inputPlaces}
               autoFocus={!guard}
             />

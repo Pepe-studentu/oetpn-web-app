@@ -76,7 +76,7 @@ export function executeTick(input: TickInput): TickOutput {
   const logs: LogEntry[] = [];
 
   const nextTick = state.currentTick + 1;
-  logMessage(logs, nextTick, 'info', 'state', `========== TICK ${nextTick} START ==========`);
+  logMessage(logs, nextTick, 'info', 'state', '======================================================================');
 
   // 1. PROCESS NETWORK MESSAGES
   {
@@ -130,7 +130,14 @@ export function executeTick(input: TickInput): TickOutput {
   // 6. CLEANUP
   state.executionList = cleanup(state.executionList);
 
-  logMessage(logs, nextTick, 'info', 'state', `========== TICK ${nextTick} END ==========`);
+  // LOG FINAL STATE
+  {
+    const placeLines = formatPlacesList(state.places, 'Places finally:');
+    placeLines.forEach((line) => {
+      logMessage(logs, nextTick, 'info', 'state', line);
+    });
+  }
+  logMessage(logs, nextTick, 'info', 'state', '======================================================================');
 
   return {
     places: state.places,
@@ -235,21 +242,15 @@ function logCurrentState(
   logs: LogEntry[];
 } {
   const logs: LogEntry[] = [];
-  const nonEmptyPlaces = places.filter((p) => p.count > 0);
+  
+  // Create multi-line place listing
+  const placeLines = formatPlacesList(places, 'Places initially:');
+  
+  // Log each line separately to keep logs clean
+  placeLines.forEach((line) => {
+    logMessage(logs, tick, 'info', 'state', line);
+  });
 
-  if (nonEmptyPlaces.length === 0) {
-    logMessage(logs, tick, 'info', 'state', 'All places empty');
-    return { logs };
-  }
-
-  const stateStr = nonEmptyPlaces
-    .map((p) => {
-      const tokensStr = formatTokens(p.tokens);
-      return `${p.name}=[${tokensStr}]`;
-    })
-    .join(', ');
-
-  logMessage(logs, tick, 'info', 'state', `State: ${stateStr}`);
   return { logs };
 }
 
@@ -615,8 +616,6 @@ function executeTransition(
   // Restore any remaining (unconsumed) tokens to their original places
   // This handles partial consumption (e.g., Move($1[0]) on a place with 2 tokens)
   inputs.forEach((input, index) => {
-    const inputNumber = index + 1; // 1-based priority
-    
     // If there are ANY tokens still in the input array, restore them
     if (input.tokens.length > 0) {
       const originalPlaceId = entry.inputPlaceIds[index];
@@ -634,7 +633,7 @@ function executeTransition(
     tick,
     'info',
     'transition',
-    `${entry.transitionName} fired (${guard.description || 'default guard'})`
+    `${entry.transitionName} fired: ${formatConditionAndActivations(guard, entry.inputPlaceIds, edges)}`
   );
 
   return { places: updatedPlaces, logs };
@@ -798,16 +797,171 @@ function logMessage(
 }
 
 /**
+ * Format a single token for display
+ */
+function formatToken(token: Token): string {
+  if (token.type === 'car') {
+    const car = token.value as any;
+    // Format: Car(model, type -> targets)
+    const types = [];
+    if (car.isBus) types.push('Bus');
+    if (car.isTaxi) types.push('Taxi');
+    if (car.isPriority) types.push('Priority');
+    const typeStr = types.length > 0 ? types.join('|') : 'Regular';
+    const targets = car.targets.join(',');
+    return `Car(${car.model}, ${typeStr} -> [${targets}])`;
+  }
+  return String(token.value);
+}
+
+/**
  * Format tokens for display
  */
 function formatTokens(tokens: Token[]): string {
-  return tokens
-    .map((t) => {
-      if (t.type === 'car') {
-        const car = t.value as any;
-        return `Car(${car.model})`;
-      }
-      return String(t.value);
-    })
+  return tokens.map(formatToken).join(', ');
+}
+
+/**
+ * Format a place with its details for logging
+ */
+function formatPlaceDetail(place: PlaceData): string {
+  const tokens = place.count === 0 ? '[]' : `[${formatTokens(place.tokens)}]`;
+  return `${place.name}(${place.type})${tokens}`;
+}
+
+/**
+ * Format all places for "Places initially" or "Places finally" output
+ * Groups places for readability (3 per line)
+ */
+function formatPlacesList(places: PlaceData[], label: string): string[] {
+  const placesPerLine = 3;
+  const formatted = places.map(formatPlaceDetail);
+  const lines: string[] = [label];
+  
+  for (let i = 0; i < formatted.length; i += placesPerLine) {
+    const chunk = formatted.slice(i, i + placesPerLine);
+    lines.push('  ' + chunk.join(', '));
+  }
+  
+  return lines;
+}
+
+/**
+ * Format a single activation for display (matching the UI format)
+ */
+function formatActivationDisplay(activation: any, _inputPlaceIds: string[], _edges: ArcData[]): string {
+  if (!activation || !activation.type) return 'Unknown';
+  
+  const type = activation.type;
+  
+  // Helper to format output target
+  const formatOutputs = (outputIds?: number[]): string => {
+    if (!outputIds || outputIds.length === 0) return 'All outputs';
+    return `Output${outputIds.join(', Output')}`;
+  };
+  
+  switch (type) {
+    case 'Move': {
+      const inputRef = activation.input;
+      const inputStr = inputRef.tokenIndex !== undefined 
+        ? `Input${inputRef.number}[${inputRef.tokenIndex}]`
+        : `Input${inputRef.number}`;
+      const outputs = formatOutputs(activation.outputs);
+      return `Move(${inputStr}) → ${outputs}`;
+    }
+    case 'Copy': {
+      const inputRef = activation.input;
+      const inputStr = inputRef.tokenIndex !== undefined 
+        ? `Input${inputRef.number}[${inputRef.tokenIndex}]`
+        : `Input${inputRef.number}`;
+      const outputs = formatOutputs(activation.outputs);
+      return `Copy(${inputStr}) → ${outputs}`;
+    }
+    case 'Clear':
+      return 'Clear() → All outputs';
+    case 'ConsumeInput': {
+      const inputRef = activation.input;
+      const inputStr = inputRef.tokenIndex !== undefined 
+        ? `Input${inputRef.number}[${inputRef.tokenIndex}]`
+        : `Input${inputRef.number}`;
+      return `ConsumeInput(${inputStr}) → (no output)`;
+    }
+    case 'Arithmetic':
+      return `Arithmetic(${activation.operator})`;
+    case 'SendOverNetwork': {
+      const inputRef = activation.input;
+      const inputStr = inputRef.tokenIndex !== undefined 
+        ? `Input${inputRef.number}[${inputRef.tokenIndex}]`
+        : `Input${inputRef.number}`;
+      return `SendOverNetwork(${inputStr}) → ${activation.targetNet}/${activation.targetPlace}`;
+    }
+    default:
+      return type;
+  }
+}
+
+/**
+ * Format condition and activations for transition log
+ */
+function formatConditionAndActivations(guard: any, inputPlaceIds: string[], edges: ArcData[]): string {
+  const conditionText = guard.condition?.text || 'true';
+  const activationTexts = (guard.activations || [])
+    .map((a: any) => formatActivationDisplay(a, inputPlaceIds, edges))
     .join(', ');
+  
+  return `${conditionText} => ${activationTexts}`;
+}
+
+/**
+ * Generate a net structure dump for logging
+ * Shows all places with initial tokens and types, transitions with guards/tags
+ */
+export function generateNetStructureDump(
+  places: PlaceData[],
+  transitions: TransitionData[],
+  edges?: ArcData[]
+): string[] {
+  const lines: string[] = [];
+  const edgeArray = edges || [];
+
+  lines.push('========== NET STRUCTURE ==========');
+
+  // Places section
+  lines.push('PLACES:');
+  places.forEach((place) => {
+    const initialTokens =
+      place.initialTokens.length === 0
+        ? '[]'
+        : `[${formatTokens(place.initialTokens)}]`;
+    lines.push(`  ${place.name}(${place.type})${initialTokens}`);
+  });
+
+  // Transitions section
+  lines.push('TRANSITIONS:');
+  transitions.forEach((transition) => {
+    const tagsStr = transition.tags.length > 0 ? `[${transition.tags.join(', ')}]` : '';
+    
+    // Get input place IDs for this transition
+    const inputArcs = edgeArray
+      .filter(e => e.target === transition.id && e.targetType === 'transition')
+      .sort((a, b) => a.priority - b.priority);
+    const inputPlaceIds = inputArcs.map(a => a.source);
+    
+    if (transition.guards.length === 1) {
+      // Single guard: inline format
+      const guard = transition.guards[0];
+      const guardInfo = formatConditionAndActivations(guard, inputPlaceIds, edgeArray);
+      lines.push(`  ${transition.name}${tagsStr} : ${guardInfo}`);
+    } else {
+      // Multiple guards: use bullet points
+      lines.push(`  ${transition.name}${tagsStr}`);
+      transition.guards.forEach((guard) => {
+        const guardInfo = formatConditionAndActivations(guard, inputPlaceIds, edgeArray);
+        lines.push(`    • ${guardInfo}`);
+      });
+    }
+  });
+  lines.push('===================================');
+
+  return lines;
 }

@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseCondition } from './conditionParser';
 import type {
-  Expression,
   NumberLiteral,
   StringLiteral,
   BooleanLiteral,
