@@ -10,6 +10,7 @@ import type {
   SendOverNetworkActivation,
   ConsumeInputActivation,
 } from '../../models/guards';
+import { activationRegistry } from '../../activations';
 import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import InputSelector from './InputSelector';
 import './ActivationBuilder.css';
@@ -52,11 +53,17 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
       : { type: 'input', number: 1, tokenIndex: 0 }
   );
 
-  // Output selection state for Move/Copy (empty string = all outputs)
+  // Output selection state for Move/Copy/Arithmetic (empty string = default behavior)
   const [outputsText, setOutputsText] = useState<string>(() => {
-    if (activation && (activation.type === 'Move' || activation.type === 'Copy')) {
-      const outputs = (activation as MoveActivation | CopyActivation).outputs;
-      return outputs ? outputs.join(', ') : '';
+    if (activation) {
+      if (activation.type === 'Move' || activation.type === 'Copy') {
+        const outputs = (activation as MoveActivation | CopyActivation).outputs;
+        return outputs ? outputs.join(', ') : '';
+      }
+      if (activation.type === 'Add' || activation.type === 'Sub' || activation.type === 'Multiply') {
+        const outputs = (activation as ArithmeticActivation).outputs;
+        return outputs ? outputs.join(', ') : '';
+      }
     }
     return '';
   });
@@ -129,9 +136,10 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     console.log('[ActivationBuilder] handleSave called, type:', type);
     const newErrors: string[] = [];
 
-    // Parse outputs for Move/Copy
+    // Parse outputs for Move/Copy/Arithmetic
     let parsedOutputs: number[] | undefined = undefined;
-    if ((type === 'Move' || type === 'Copy') && outputsText.trim() !== '') {
+    const supportsOutputs = type === 'Move' || type === 'Copy' || type === 'Add' || type === 'Sub' || type === 'Multiply';
+    if (supportsOutputs && outputsText.trim() !== '') {
       const parts = outputsText.split(',').map((s) => s.trim()).filter((s) => s !== '');
       parsedOutputs = [];
       for (const part of parts) {
@@ -142,7 +150,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           parsedOutputs.push(num);
         }
       }
-      // If all parsed successfully but empty, set to undefined (all outputs)
+      // If all parsed successfully but empty, set to undefined (default behavior)
       if (parsedOutputs.length === 0) {
         parsedOutputs = undefined;
       }
@@ -231,6 +239,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           id,
           type: 'Add',
           inputs,
+          outputs: parsedOutputs,
         } as ArithmeticActivation;
         break;
 
@@ -239,6 +248,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           id,
           type: 'Sub',
           inputs,
+          outputs: parsedOutputs,
         } as ArithmeticActivation;
         break;
       case 'Multiply':
@@ -246,6 +256,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           id,
           type: 'Multiply',
           inputs,
+          outputs: parsedOutputs,
         } as ArithmeticActivation;
         break;
       case 'SendOverNetwork':
@@ -282,17 +293,20 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           value={type}
           onChange={handleTypeChange}
         >
-          <option value="Move">Move</option>
-          <option value="Copy">Copy</option>
-          <option value="Clear">Clear</option>
-          <option value="ConsumeInput">ConsumeInput</option>
-          {hasNumericInputs && <option value="Add">Add</option>}
-          {hasNumericInputs && <option value="Sub">Sub</option>}
-          {hasNumericInputs && <option value="Multiply">Multiply</option>}
-          <option value="SendOverNetwork">SendOverNetwork</option>
+          {Object.entries(activationRegistry).map(([activationType, reg]) => {
+            // Skip numeric-only operations if no numeric inputs
+            if (reg.requiresNumericInputs && !hasNumericInputs) {
+              return null;
+            }
+            return (
+              <option key={activationType} value={activationType}>
+                {reg.label}
+              </option>
+            );
+          })}
         </select>
         {!hasNumericInputs && (
-          <small className="hint">Add/Sub operations require numeric (integer/float) input places</small>
+          <small className="hint">Add/Sub/Multiply operations require numeric (integer/float) input places</small>
         )}
       </div>
 
@@ -339,45 +353,64 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
 
       {/* Add/Sub/Multiply Fields */}
       {(type === 'Add' || type === 'Sub' || type === 'Multiply') && (
-        <div className="form-field">
-          <label>Inputs (numeric places only):</label>
-          <div className="inputs-list">
-            {inputs.map((inputRef, index) => {
-              const allowedNumbers = numericInputs.map((p) => p.number);
-              return (
-                <div key={index} className="input-row">
-                  <span className="input-label">{index + 1}.</span>
-                  <InputSelector
-                    inputRef={inputRef}
-                    onChange={(ref) => handleInputChange(index, ref)}
-                    inputCount={inputCount}
-                    showTokenIndex={true}
-                    requireTokenIndex={true}
-                    allowedInputNumbers={allowedNumbers}
-                    inputPlaces={inputPlaces}
-                  />
-                  {inputs.length > 2 && (
-                    <button
-                      type="button"
-                      className="remove-btn"
-                      onClick={() => handleRemoveInput(index)}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+        <>
+          <div className="form-field">
+            <label>Inputs (numeric places only):</label>
+            <div className="inputs-list">
+              {inputs.map((inputRef, index) => {
+                const allowedNumbers = numericInputs.map((p) => p.number);
+                return (
+                  <div key={index} className="input-row">
+                    <span className="input-label">{index + 1}.</span>
+                    <InputSelector
+                      inputRef={inputRef}
+                      onChange={(ref) => handleInputChange(index, ref)}
+                      inputCount={inputCount}
+                      showTokenIndex={true}
+                      requireTokenIndex={true}
+                      allowedInputNumbers={allowedNumbers}
+                      inputPlaces={inputPlaces}
+                    />
+                    {inputs.length > 2 && (
+                      <button
+                        type="button"
+                        className="remove-btn"
+                        onClick={() => handleRemoveInput(index)}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="add-input-btn"
+              onClick={handleAddInput}
+            >
+              + Add Input
+            </button>
+            <small>Arithmetic operations require at least 2 numeric inputs</small>
           </div>
-          <button
-            type="button"
-            className="add-input-btn"
-            onClick={handleAddInput}
-          >
-            + Add Input
-          </button>
-          <small>Arithmetic operations require at least 2 numeric inputs</small>
-        </div>
+
+          {/* Output selection for arithmetic */}
+          {outputCount > 0 && (
+            <div className="form-field">
+              <label htmlFor="outputs-selection">Outputs (optional):</label>
+              <input
+                id="outputs-selection"
+                type="text"
+                value={outputsText}
+                onChange={(e) => setOutputsText(e.target.value)}
+                placeholder="e.g., 1, 3 (empty = first output)"
+              />
+              <small className="hint">
+                Leave empty for first output only. Or specify output numbers separated by commas.
+              </small>
+            </div>
+          )}
+        </>
       )}
 
       {/* SendOverNetwork Fields */}
@@ -439,7 +472,9 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           : type === 'SendOverNetwork'
           ? 'Outputs to: Network (tokens consumed locally)'
           : (type === 'Add' || type === 'Sub' || type === 'Multiply')
-          ? 'Outputs to: Output1 (first output place)'
+          ? outputsText.trim() !== ''
+            ? `Outputs to: ${outputsText} (specified outputs only)`
+            : 'Outputs to: Output1 (first output place)'
           : outputsText.trim() !== ''
           ? `Outputs to: ${outputsText} (specified outputs only)`
           : 'Outputs to: All output places (tokens are cloned to each)'}

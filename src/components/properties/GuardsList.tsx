@@ -29,7 +29,10 @@ function formatActivation(activation: Activation, inputPlaces: InputPlaceInfo[])
         activation.input.tokenIndex !== undefined
           ? `[${activation.input.tokenIndex}]`
           : '';
-      return `Move(${placeName}${idx}) → All outputs`;
+      const outputTarget = activation.outputs 
+        ? `Output${activation.outputs.join(', Output')}`
+        : 'All outputs';
+      return `Move(${placeName}${idx}) → ${outputTarget}`;
     }
 
     case 'Copy': {
@@ -38,7 +41,10 @@ function formatActivation(activation: Activation, inputPlaces: InputPlaceInfo[])
         activation.input.tokenIndex !== undefined
           ? `[${activation.input.tokenIndex}]`
           : '';
-      return `Copy(${placeName}${idx}) → All outputs`;
+      const outputTarget = activation.outputs 
+        ? `Output${activation.outputs.join(', Output')}`
+        : 'All outputs';
+      return `Copy(${placeName}${idx}) → ${outputTarget}`;
     }
 
     case 'Clear':
@@ -57,21 +63,30 @@ function formatActivation(activation: Activation, inputPlaces: InputPlaceInfo[])
       const inputs = activation.inputs
         .map((inp) => `${getPlaceName(inp.number)}[${inp.tokenIndex ?? 0}]`)
         .join(', ');
-      return `Add(${inputs}) → Output1`;
+      const outputTarget = activation.outputs 
+        ? `Output${activation.outputs.join(', Output')}`
+        : 'Output1';
+      return `Add(${inputs}) → ${outputTarget}`;
     }
 
     case 'Sub': {
       const inputs = activation.inputs
         .map((inp) => `${getPlaceName(inp.number)}[${inp.tokenIndex ?? 0}]`)
         .join(', ');
-      return `Sub(${inputs}) → Output1`;
+      const outputTarget = activation.outputs 
+        ? `Output${activation.outputs.join(', Output')}`
+        : 'Output1';
+      return `Sub(${inputs}) → ${outputTarget}`;
     }
 
     case 'Multiply': {
       const inputs = activation.inputs
         .map((inp) => `${getPlaceName(inp.number)}[${inp.tokenIndex ?? 0}]`)
         .join(', ');
-      return `Multiply(${inputs}) → Output1`;
+      const outputTarget = activation.outputs 
+        ? `Output${activation.outputs.join(', Output')}`
+        : 'Output1';
+      return `Multiply(${inputs}) → ${outputTarget}`;
     }
 
     case 'SendOverNetwork': {

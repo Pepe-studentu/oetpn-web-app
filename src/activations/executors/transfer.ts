@@ -1,0 +1,118 @@
+/**
+ * Transfer Executors: Move, Copy, ConsumeInput
+ *
+ * These activations move or copy tokens between places.
+ */
+
+import type {
+  MoveActivation,
+  CopyActivation,
+  ConsumeInputActivation,
+  Activation,
+  ExecutorFn,
+} from '../types';
+import {
+  cloneToken,
+  markForConsumption,
+  markAllForConsumption,
+  getTargetOutputs,
+  getInputPlace,
+  getTokensFromInput,
+  addTokensToOutput,
+} from '../types';
+
+/**
+ * Move: Read tokens from frozen input, clone to selected outputs, mark for consumption
+ */
+export const executeMove: ExecutorFn = (
+  _activation: Activation,
+  snapshot,
+  outputs
+) => {
+  const activation = _activation as MoveActivation;
+  const inputNumber = activation.input.number;
+  const inputPlace = getInputPlace(snapshot, inputNumber, 'Move');
+
+  // Determine which tokens to move
+  let tokensToMove: any[];
+  let indicesToConsume: number[];
+
+  if (activation.input.tokenIndex !== undefined) {
+    const result = getTokensFromInput(inputPlace, activation.input, 'Move');
+    tokensToMove = result.tokens;
+    indicesToConsume = result.indices;
+  } else {
+    // Move count tokens from beginning (or all if count not specified)
+    const count = activation.count ?? inputPlace.tokens.length;
+    if (count > inputPlace.tokens.length) {
+      throw new Error(
+        `Cannot move ${count} tokens from ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
+      );
+    }
+    tokensToMove = inputPlace.tokens.slice(0, count);
+    indicesToConsume = Array.from({ length: count }, (_, i) => i);
+  }
+
+  // Mark tokens for consumption
+  indicesToConsume.forEach((idx) => markForConsumption(snapshot, inputNumber, idx));
+
+  // Get target outputs (filtered or all)
+  const targetOutputs = getTargetOutputs(outputs, activation.outputs);
+
+  // Clone tokens to target outputs
+  targetOutputs.forEach((output) => {
+    addTokensToOutput(output, tokensToMove);
+  });
+};
+
+/**
+ * Copy: Read tokens from frozen input, clone to selected outputs (no consumption)
+ */
+export const executeCopy: ExecutorFn = (
+  _activation: Activation,
+  snapshot,
+  outputs
+) => {
+  const activation = _activation as CopyActivation;
+  const inputNumber = activation.input.number;
+  const inputPlace = getInputPlace(snapshot, inputNumber, 'Copy');
+
+  // Determine which tokens to copy
+  const { tokens: tokensToCopy } = getTokensFromInput(inputPlace, activation.input, 'Copy');
+
+  // Get target outputs (filtered or all)
+  const targetOutputs = getTargetOutputs(outputs, activation.outputs);
+
+  // Clone to target outputs (without marking for consumption)
+  targetOutputs.forEach((output) => {
+    const clonedTokens = tokensToCopy.map(cloneToken);
+    output.tokens.push(...clonedTokens);
+    output.count = output.tokens.length;
+  });
+};
+
+/**
+ * ConsumeInput: Mark tokens for consumption without producing any output
+ */
+export const executeConsumeInput: ExecutorFn = (
+  _activation: Activation,
+  snapshot
+) => {
+  const activation = _activation as ConsumeInputActivation;
+  const inputNumber = activation.input.number;
+  const inputPlace = getInputPlace(snapshot, inputNumber, 'ConsumeInput');
+
+  if (activation.input.tokenIndex !== undefined) {
+    // Consume specific token
+    const tokenIndex = activation.input.tokenIndex;
+    if (tokenIndex < 0 || tokenIndex >= inputPlace.tokens.length) {
+      throw new Error(
+        `Cannot access token [${tokenIndex}] in ${inputPlace.name} (has ${inputPlace.tokens.length} tokens)`
+      );
+    }
+    markForConsumption(snapshot, inputNumber, tokenIndex);
+  } else {
+    // Consume all tokens
+    markAllForConsumption(snapshot, inputNumber, inputPlace.tokens.length);
+  }
+};

@@ -172,7 +172,8 @@ export function useSimulator(
       arcData,
       output.executionList,
       output.currentTick,
-      netId
+      netId,
+      output.networkMessageQueue // Include any remaining queued messages
     );
 
     // Compute fingerprint of the new state for validity checking
@@ -186,7 +187,12 @@ export function useSimulator(
       }
       return node;
     });
-    const fingerprint = computeFingerprint(newNodes, callbacks.getEdges(), output.executionList);
+    const fingerprint = computeFingerprint(
+      newNodes,
+      callbacks.getEdges(),
+      output.executionList,
+      output.networkMessageQueue
+    );
 
     setPrediction({
       ...predictionResult,
@@ -238,7 +244,8 @@ export function useSimulator(
       arcData,
       newExecutionList,
       0, // currentTick is 0 after reset
-      netId
+      netId,
+      [] // No pending network messages after reset
     );
 
     // Compute fingerprint of the reset state
@@ -251,7 +258,12 @@ export function useSimulator(
       }
       return node;
     });
-    const fingerprint = computeFingerprint(newNodes, callbacks.getEdges(), newExecutionList);
+    const fingerprint = computeFingerprint(
+      newNodes,
+      callbacks.getEdges(),
+      newExecutionList,
+      [] // No pending network messages after reset
+    );
 
     setPrediction({
       ...predictionResult,
@@ -338,15 +350,73 @@ export function useSimulator(
 
   /**
    * Queue a network message for processing in the next tick
+   * Also recomputes prediction to show what will happen with pending messages
    */
   const queueNetworkMessage = useCallback(
     (message: QueuedNetworkMessage) => {
+      // Get fresh state from Canvas
+      const { places, transitions } = extractPlacesAndTransitions();
+      const arcData = extractEdges();
+
+      // Compute new queue with the incoming message
+      const newQueue = [...simulationState.networkMessageQueue, message];
+
+      // Update simulation state with the new message in queue
       setSimulationState((prev) => ({
         ...prev,
-        networkMessageQueue: [...prev.networkMessageQueue, message],
+        networkMessageQueue: newQueue,
       }));
+
+      // Guard: Don't compute prediction if no nodes exist
+      if (places.length === 0 && transitions.length === 0) {
+        return;
+      }
+
+      // Recompute prediction with the pending network message
+      // This dry-run will process the message at the start of the simulated tick
+      const predictionResult = predictNextStep(
+        places,
+        transitions,
+        arcData,
+        simulationState.executionList,
+        simulationState.currentTick,
+        netId,
+        newQueue // Include the new message in prediction
+      );
+
+      // Compute fingerprint of the current state + new queue
+      const newNodes = callbacks.getNodes().map((node) => {
+        if (node.type === 'place') {
+          const currentPlace = places.find((p) => p.id === node.id);
+          if (currentPlace) {
+            return { ...node, data: currentPlace };
+          }
+        }
+        return node;
+      });
+      const fingerprint = computeFingerprint(
+        newNodes,
+        callbacks.getEdges(),
+        simulationState.executionList,
+        newQueue
+      );
+
+      setPrediction({
+        ...predictionResult,
+        fingerprint,
+      });
+
+      console.log('[useSimulator] Network message queued, prediction updated:', predictionResult);
     },
-    []
+    [
+      simulationState.networkMessageQueue,
+      simulationState.executionList,
+      simulationState.currentTick,
+      extractPlacesAndTransitions,
+      extractEdges,
+      netId,
+      callbacks,
+    ]
   );
 
   return {

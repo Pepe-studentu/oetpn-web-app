@@ -10,7 +10,7 @@
  */
 
 import type { PlaceData, TransitionData, ArcData } from '../types';
-import type { ExecutionEntry } from './types';
+import type { ExecutionEntry, QueuedNetworkMessage } from './types';
 import { executeTick, type TickInput } from './executeTick';
 
 /**
@@ -39,6 +39,7 @@ export interface PredictionResult {
  * @param executionList - Current execution list
  * @param currentTick - Current tick number
  * @param netId - Network ID
+ * @param networkMessageQueue - Pending network messages (will be processed at start of tick)
  * @returns Prediction result with fireable and scheduled transitions/arcs
  */
 export function predictNextStep(
@@ -47,15 +48,17 @@ export function predictNextStep(
   edges: ArcData[],
   executionList: ExecutionEntry[],
   currentTick: number,
-  netId: string
+  netId: string,
+  networkMessageQueue: QueuedNetworkMessage[] = []
 ): PredictionResult {
   // Build input for dry-run tick
+  // IMPORTANT: Include networkMessageQueue so prediction accounts for pending messages
   const tickInput: TickInput = {
     places,
     transitions,
     edges,
     executionList,
-    networkMessageQueue: [], // No network messages in prediction
+    networkMessageQueue, // Include pending messages for accurate prediction
     currentTick,
     netId,
     sendMessage: undefined, // Don't actually send messages

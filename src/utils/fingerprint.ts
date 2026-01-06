@@ -8,7 +8,7 @@
 
 import type { Node, Edge } from 'reactflow';
 import type { PlaceData, TransitionData, ArcData } from '../types';
-import type { ExecutionEntry } from '../engine/types';
+import type { ExecutionEntry, QueuedNetworkMessage } from '../engine/types';
 
 /**
  * Semantic fingerprint of the Petri net state
@@ -23,15 +23,23 @@ export interface SemanticFingerprint {
   edges: string;
   // Execution list state: transitionIds with remaining delays
   executionList: string;
+  // Network message queue: pending messages that will affect next tick
+  networkQueue: string;
 }
 
 /**
  * Compute semantic fingerprint from current state
+ * 
+ * @param nodes - React Flow nodes
+ * @param edges - React Flow edges
+ * @param executionList - Current execution list
+ * @param networkMessageQueue - Pending network messages (affects next tick)
  */
 export function computeFingerprint(
   nodes: Node[],
   edges: Edge[],
-  executionList: ExecutionEntry[]
+  executionList: ExecutionEntry[],
+  networkMessageQueue: QueuedNetworkMessage[] = []
 ): SemanticFingerprint {
   // Places: sort by id, include semantic properties
   const placeNodes = nodes
@@ -98,11 +106,20 @@ export function computeFingerprint(
     .sort()
     .join('|');
 
+  // Network message queue: pending messages sorted by timestamp
+  // These will be processed at the START of the next tick,
+  // so they affect the net semantics before transitions are checked
+  const networkQueueStr = networkMessageQueue
+    .map((m) => `${m.targetPlace}:${m.dataType}:${JSON.stringify(m.data)}:${m.timestamp}`)
+    .sort()
+    .join('|');
+
   return {
     places: placesStr,
     transitions: transitionsStr,
     edges: edgesStr,
     executionList: executionListStr,
+    networkQueue: networkQueueStr,
   };
 }
 
@@ -114,7 +131,8 @@ export function fingerprintEquals(a: SemanticFingerprint, b: SemanticFingerprint
     a.places === b.places &&
     a.transitions === b.transitions &&
     a.edges === b.edges &&
-    a.executionList === b.executionList
+    a.executionList === b.executionList &&
+    a.networkQueue === b.networkQueue
   );
 }
 

@@ -167,9 +167,15 @@ function App() {
   }, [simulator]);
 
   // Compute current fingerprint to check if prediction is still valid
+  // Include network queue so prediction invalidates when messages arrive
   const currentFingerprint = useMemo(
-    () => computeFingerprint(nodes, edges, simulator.simulationState.executionList),
-    [nodes, edges, simulator.simulationState.executionList]
+    () => computeFingerprint(
+      nodes,
+      edges,
+      simulator.simulationState.executionList,
+      simulator.simulationState.networkMessageQueue
+    ),
+    [nodes, edges, simulator.simulationState.executionList, simulator.simulationState.networkMessageQueue]
   );
 
   // Check if prediction is valid for current state

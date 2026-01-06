@@ -13,11 +13,12 @@ Highlighting is automatically invalidated when the net is modified (added/delete
 ## How It Works
 
 ### 1. Prediction Computation
-After `step()` or `reset()`, a "dry-run" simulation is performed on a cloned state:
+After `step()`, `reset()`, or when a network message is received, a "dry-run" simulation is performed on a cloned state:
 
 **File:** `src/engine/predictNextStep.ts`
-- Function: `predictNextStep(places, transitions, edges, executionList, currentTick, netId)`
+- Function: `predictNextStep(places, transitions, edges, executionList, currentTick, netId, networkMessageQueue)`
 - Runs full `executeTick()` including cascading on cloned state
+- Includes pending network messages in the dry-run (they're processed at tick start)
 - Uses `firedTransitionIds` returned by the engine (ID-based, not log parsing)
 - Returns: `{ fireableNow: string[], scheduledDelayed: string[], fireableArcs: string[], scheduledArcs: string[] }`
 
@@ -29,8 +30,8 @@ After `step()` or `reset()`, a "dry-run" simulation is performed on a cloned sta
 A semantic fingerprint captures only state changes relevant to Petri net behavior (not position changes):
 
 **File:** `src/utils/fingerprint.ts`
-- Function: `computeFingerprint(nodes, edges, executionList)`
-- Includes: token counts/values, place types, capacities, transition delays, guard conditions, edge topology, execution list state
+- Function: `computeFingerprint(nodes, edges, executionList, networkMessageQueue)`
+- Includes: token counts/values, place types, capacities, transition delays, guard conditions, edge topology, execution list state, pending network messages
 - Excludes: node positions, selection state, other visual properties
 
 When the fingerprint changes, the prediction is automatically invalidated.
