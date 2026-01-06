@@ -23,6 +23,7 @@ export interface TransitionCheckResult {
   guard: Guard; // Which guard matched
   inputs: PlaceData[]; // Input places (sorted by arc priority)
   outputs: PlaceData[]; // Output places
+  matchedCarTarget?: string; // Car target matched by hasCarForMe (if any)
 }
 
 /**
@@ -105,7 +106,7 @@ export function checkTransition(
         console.log(
           `[TransitionChecker] ${transition.name}: Guard "${guard.description || guard.id}" matched`
         );
-        return { guard, inputs, outputs };
+        return { guard, inputs, outputs, matchedCarTarget: context.matchedCarTarget };
       }
       // Clear any previous errors since evaluation succeeded
       guard.condition.parseError = undefined;

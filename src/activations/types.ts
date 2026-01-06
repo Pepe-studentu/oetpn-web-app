@@ -18,6 +18,8 @@ import type { NetworkMessage } from '../hooks/useBroadcastChannel';
 export interface ExecutionContext {
   sendMessage?: (message: Omit<NetworkMessage, 'sourceNet' | 'timestamp'>) => void;
   netId?: string; // Current network ID (used as sourceNet)
+  matchedCarTarget?: string; // Car target matched by hasCarForMe (for target consumption)
+  transitionTags?: string[]; // Tags of the firing transition (for car routing)
 }
 
 /**

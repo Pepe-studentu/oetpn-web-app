@@ -23,11 +23,16 @@ import {
 
 /**
  * Move: Read tokens from frozen input, clone to selected outputs, mark for consumption
+ * 
+ * Special behavior for Car tokens with tagged transitions:
+ * - If a car's target matches any transition tag, remove the first matching target
+ * - Only happens if transition has tags AND matchedCarTarget is set in context
  */
 export const executeMove: ExecutorFn = (
   _activation: Activation,
   snapshot,
-  outputs
+  outputs,
+  context
 ) => {
   const activation = _activation as MoveActivation;
   const inputNumber = activation.input.number;
@@ -61,9 +66,52 @@ export const executeMove: ExecutorFn = (
 
   // Clone tokens to target outputs
   targetOutputs.forEach((output) => {
-    addTokensToOutput(output, tokensToMove);
+    const clonedTokens = tokensToMove.map((token) => {
+      const cloned = cloneToken(token);
+
+      console.log('[Move] Processing token:', {
+        tokenType: cloned.type,
+        isCarToken: cloned.type === 'car',
+        hasTargets: cloned.type === 'car' ? cloned.value.targets?.length : 'N/A',
+        matchedCarTarget: context?.matchedCarTarget,
+        transitionTags: context?.transitionTags,
+        contextExists: !!context
+      });
+
+      // Handle car target consumption: remove the matched target if this is a car token
+      if (cloned.type === 'car' &&
+          cloned.value.targets &&
+          cloned.value.targets.length > 0 &&
+          context?.matchedCarTarget &&
+          context?.transitionTags &&
+          context.transitionTags.length > 0) {
+
+        console.log('[Move] Car target consumption check passed - targets before:', cloned.value.targets);
+
+        // Find the first occurrence of the matched target and remove it
+        const targetIndex = cloned.value.targets.indexOf(context.matchedCarTarget);
+        if (targetIndex !== -1) {
+          console.log(`[Move] Removing matched target "${context.matchedCarTarget}" at index ${targetIndex}`);
+          cloned.value.targets.splice(targetIndex, 1);
+          console.log('[Move] Targets after removal:', cloned.value.targets);
+        } else {
+          console.log(`[Move] WARNING: matchedCarTarget "${context.matchedCarTarget}" not found in targets array`);
+        }
+      } else {
+        console.log('[Move] Car target consumption check FAILED - conditions:', {
+          isCarToken: cloned.type === 'car',
+          hasTargets: cloned.type === 'car' && cloned.value.targets && cloned.value.targets.length > 0,
+          hasMatchedTarget: !!context?.matchedCarTarget,
+          hasTransitionTags: !!(context?.transitionTags && context.transitionTags.length > 0)
+        });
+      }
+
+      return cloned;
+    });
+    addTokensToOutput(output, clonedTokens);
   });
 };
+
 
 /**
  * Copy: Read tokens from frozen input, clone to selected outputs (no consumption)

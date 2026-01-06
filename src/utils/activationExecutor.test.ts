@@ -927,4 +927,110 @@ describe('Activation Executor', () => {
       expect(input.tokens).toHaveLength(0);
     });
   });
+
+  describe('Car Target Consumption', () => {
+    it('should consume first matching target when moving car with tagged transition', () => {
+      const input = createCarPlace('p1', 'CarInput', [
+        createCar('CarA', ['north', 'south', 'east']),
+      ]);
+      const output = createCarPlace('p2', 'CarOutput', []);
+
+      const activation: MoveActivation = {
+        id: 'act-1',
+        type: 'Move',
+        input: { type: 'input', number: 1 },
+      };
+
+      // Simulate hasCarForMe matching 'north' target
+      const context: ExecutionContext = {
+        matchedCarTarget: 'north',
+        transitionTags: ['north', 'south'],
+      };
+
+      runActivation(activation, [input], [output], context);
+
+      // Car should be moved to output
+      expect(output.tokens).toHaveLength(1);
+      const movedCar = output.tokens[0].value;
+
+      // First matching target ('north') should be consumed
+      expect(movedCar.targets).toEqual(['south', 'east']);
+      
+      // Input should be empty
+      expect(input.tokens).toHaveLength(0);
+    });
+
+    it('should remove only first occurrence of matching target', () => {
+      const input = createCarPlace('p1', 'CarInput', [
+        createCar('CarB', ['north', 'east', 'north', 'west']),
+      ]);
+      const output = createCarPlace('p2', 'CarOutput', []);
+
+      const activation: MoveActivation = {
+        id: 'act-1',
+        type: 'Move',
+        input: { type: 'input', number: 1 },
+      };
+
+      const context: ExecutionContext = {
+        matchedCarTarget: 'north',
+        transitionTags: ['north'],
+      };
+
+      runActivation(activation, [input], [output], context);
+
+      // Should only remove first 'north'
+      const movedCar = output.tokens[0].value;
+      expect(movedCar.targets).toEqual(['east', 'north', 'west']);
+    });
+
+    it('should not consume target if transition has no tags', () => {
+      const input = createCarPlace('p1', 'CarInput', [
+        createCar('CarC', ['north', 'south']),
+      ]);
+      const output = createCarPlace('p2', 'CarOutput', []);
+
+      const activation: MoveActivation = {
+        id: 'act-1',
+        type: 'Move',
+        input: { type: 'input', number: 1 },
+      };
+
+      // No transition tags
+      const context: ExecutionContext = {
+        transitionTags: [],
+      };
+
+      runActivation(activation, [input], [output], context);
+
+      // Targets should remain unchanged
+      const movedCar = output.tokens[0].value;
+      expect(movedCar.targets).toEqual(['north', 'south']);
+    });
+
+    it('should not consume if matchedCarTarget is not set', () => {
+      const input = createCarPlace('p1', 'CarInput', [
+        createCar('CarD', ['north', 'south']),
+      ]);
+      const output = createCarPlace('p2', 'CarOutput', []);
+
+      const activation: MoveActivation = {
+        id: 'act-1',
+        type: 'Move',
+        input: { type: 'input', number: 1 },
+      };
+
+      // Transition has tags but no matchedCarTarget set
+      const context: ExecutionContext = {
+        transitionTags: ['north'],
+        // matchedCarTarget is undefined
+      };
+
+      runActivation(activation, [input], [output], context);
+
+      // Targets should remain unchanged
+      const movedCar = output.tokens[0].value;
+      expect(movedCar.targets).toEqual(['north', 'south']);
+    });
+  });
 });

@@ -173,6 +173,8 @@ export interface EvaluationContext {
     name: string;
     tags: string[];
   };
+  /** Matched car target for consumption (set when hasCarForMe evaluates to true) */
+  matchedCarTarget?: string;
 }
 
 // ============================================================================

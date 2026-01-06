@@ -320,6 +320,12 @@ function checkAllTransitions(
           result.inputs,
           resolvedDelay
         );
+        
+        // Store matched car target for later consumption
+        if (result.matchedCarTarget) {
+          (entry as any).matchedCarTarget = result.matchedCarTarget;
+          console.log(`[executeTick] Stored matchedCarTarget "${result.matchedCarTarget}" in entry for immediate transition ${transition.name}`);
+        }
 
         // Consume tokens from places (non-constant only)
         result.inputs.forEach((inputPlace) => {
@@ -349,6 +355,7 @@ function checkAllTransitions(
           remainingDelay: resolvedDelay,
           tempMarking: new Map(), // Empty - non-booking mode
           inputPlaceIds: result.inputs.map(p => p.id),
+          matchedCarTarget: result.matchedCarTarget, // Store matched target
         };
 
         updatedExecutionList.push(entry);
@@ -463,6 +470,12 @@ function executeReadyTransitions(
           recheckResult.inputs,
           0 // delay is 0 now
         );
+
+        // Store matched car target for later consumption (from re-check)
+        if (recheckResult.matchedCarTarget) {
+          (bookedEntry as any).matchedCarTarget = recheckResult.matchedCarTarget;
+          console.log(`[executeTick] Stored matchedCarTarget "${recheckResult.matchedCarTarget}" in bookedEntry for delayed transition ${transition.name}`);
+        }
 
         // Consume tokens from places (non-constant only)
         recheckResult.inputs.forEach((inputPlace) => {
@@ -615,10 +628,17 @@ function executeTransition(
       const context: ExecutionContext = {
         sendMessage,
         netId,
+        matchedCarTarget: entry.matchedCarTarget,
+        transitionTags: transition.tags,
       };
 
       console.log(
-        `[executeTransition] Executing activation ${activation.id} for transition ${entry.transitionId}`
+        `[executeTransition] Executing activation ${activation.id} for transition ${entry.transitionId}`,
+        `Context:`, {
+          matchedCarTarget: context.matchedCarTarget,
+          transitionTags: context.transitionTags,
+          entryMatchedCarTarget: entry.matchedCarTarget
+        }
       );
       executeActivation(activation, snapshot, outputs, context);
       console.log(

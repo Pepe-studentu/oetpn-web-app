@@ -65,6 +65,13 @@ const CarTokenEditor: React.FC<CarTokenEditorProps> = ({ token, onChange }) => {
           rows={3}
           value={token.value.targets.join('\n')}
           onChange={handleTargetsChange}
+          onKeyDown={(e) => {
+            // todo: it still is not working
+            // Allow Enter to create newlines in textarea, don't propagate
+            if (e.key === 'Enter') {
+              e.stopPropagation();
+            }
+          }}
           placeholder="exit_north&#10;main_road&#10;destination"
         />
       </div>
