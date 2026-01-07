@@ -86,7 +86,7 @@ const CarTokenEditor: React.FC<CarTokenEditorProps> = ({ token, onChange }) => {
             checked={token.value.isPriority}
             onChange={(e) => handleFieldChange('isPriority', e.target.checked)}
           />
-          Priority (Police) 🚓
+          Priority (Ambulance) 🚑
         </label>
       </div>
     </div>

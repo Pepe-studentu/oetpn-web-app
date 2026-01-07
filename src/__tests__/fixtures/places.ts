@@ -95,7 +95,7 @@ export function createCar(model: string, targets: string[] = [], options: any = 
   return {
     model,
     number: options.number || 'ABC123',
-    color: options.color || 'blue',
+    color: options.color || '#FF0000',
     targets,
     isBus: options.isBus || false,
     isTaxi: options.isTaxi || false,

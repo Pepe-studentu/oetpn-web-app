@@ -2,7 +2,40 @@ import { memo } from 'react';
 import { Handle, Position } from 'reactflow';
 import type { NodeProps } from 'reactflow';
 import type { PlaceData, Token } from '../../types';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCarSide, faBusSide, faTruckMedical, faTaxi } from '@fortawesome/free-solid-svg-icons';
 import './PlaceNode.css';
+
+/**
+ * Font Awesome car icon component - allows direct color control
+ */
+interface CarIconProps {
+  color: string;
+  isPriority: boolean;
+  isBus: boolean;
+  isTaxi: boolean;
+}
+
+const CarIcon = ({ color, isPriority, isBus, isTaxi }: CarIconProps) => {
+  let icon;
+  
+  if (isPriority) {
+    icon = faTruckMedical;
+  } else if (isBus) {
+    icon = faBusSide;
+  } else if (isTaxi) {
+    icon = faTaxi;
+  } else {
+    icon = faCarSide;
+  }
+  
+  return (
+    <FontAwesomeIcon
+      icon={icon}
+      style={{ color, fontSize: '14px' }}
+    />
+  );
+};
 
 // Token rendering helper
 const renderTokens = (tokens: Token[], type: PlaceData['type']) => {
@@ -13,22 +46,20 @@ const renderTokens = (tokens: Token[], type: PlaceData['type']) => {
     return <div className="token-value">{String(tokens[0].value)}</div>;
   }
 
-  // Car tokens - show colored emoji (max 4)
+  // Car tokens - show colored SVG icons (max 4)
   if (type === 'car') {
     return (
       <div className="token-cars">
         {tokens.slice(0, 4).map((token, idx) => {
           if (token.type !== 'car') return null;
-          const emoji = token.value.isPriority
-            ? '🚓'
-            : token.value.isBus
-            ? '🚌'
-            : token.value.isTaxi
-            ? '🚕'
-            : '🚗';
           return (
-            <span key={idx} className="car-emoji" style={{ color: token.value.color }}>
-              {emoji}
+            <span key={idx} className="car-icon">
+              <CarIcon
+                color={token.value.color}
+                isPriority={token.value.isPriority}
+                isBus={token.value.isBus}
+                isTaxi={token.value.isTaxi}
+              />
             </span>
           );
         })}

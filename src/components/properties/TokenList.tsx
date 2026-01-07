@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import type { Token, PlaceData } from '../../types';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCarSide, faBusSide, faTruckMedical, faTaxi } from '@fortawesome/free-solid-svg-icons';
 import TokenEditor from './TokenEditor';
 import './TokenList.css';
 
@@ -10,23 +12,39 @@ interface TokenListProps {
   capacity?: number;
 }
 
+// Component to render car tokens with icons and colors
+function CarTokenDisplay({ token }: { token: Extract<Token, { type: 'car' }> }) {
+  const car = token.value;
+  let icon;
+  
+  if (car.isPriority) {
+    icon = faTruckMedical;
+  } else if (car.isBus) {
+    icon = faBusSide;
+  } else if (car.isTaxi) {
+    icon = faTaxi;
+  } else {
+    icon = faCarSide;
+  }
+  
+  const targetsStr = car.targets.filter(t => t.trim()).join(', ');
+  
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+      <FontAwesomeIcon icon={icon} style={{ color: car.color, fontSize: '14px' }} />
+      <span>{car.model}{targetsStr ? ': ' + targetsStr : ''}</span>
+    </span>
+  );
+}
+
 // Helper function to format token for display
 function formatToken(token: Token): string {
   switch (token.type) {
     case 'car': {
       const car = token.value;
-      // Determine emoji based on car type
-      let emoji = '🚗'; // regular car
-      if (car.isPriority) {
-        emoji = '🚓'; // police
-      } else if (car.isTaxi) {
-        emoji = '🚕'; // taxi
-      } else if (car.isBus) {
-        emoji = '🚌'; // bus
-      }
       // Format targets (destinations)
       const targetsStr = car.targets.filter(t => t.trim()).join(', ');
-      return `${emoji} ${car.model}${targetsStr ? ': ' + targetsStr : ''}`;
+      return `${car.model}${targetsStr ? ': ' + targetsStr : ''}`;
     }
     case 'integer':
     case 'float':
@@ -56,7 +74,7 @@ function createEmptyToken(type: PlaceData['type']): Token {
         type: 'car',
         value: {
           model: '',
-          color: '#000000',
+          color: '#FF0000',
           targets: [],
           isBus: false,
           isTaxi: false,
@@ -134,7 +152,13 @@ const TokenList: React.FC<TokenListProps> = ({ tokens, placeType, onChange, capa
       <div className="token-items">
         {tokens.map((token, index) => (
           <div key={index} className="token-item">
-            <span className="token-display">{formatToken(token)}</span>
+            <span className="token-display">
+              {token.type === 'car' ? (
+                <CarTokenDisplay token={token as Extract<Token, { type: 'car' }>} />
+              ) : (
+                formatToken(token)
+              )}
+            </span>
             <div className="token-actions">
               <button
                 className="edit-btn"
