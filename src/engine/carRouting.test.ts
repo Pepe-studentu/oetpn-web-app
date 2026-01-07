@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { executeTick, type TickInput, type TickOutput } from './executeTick';
-import { createCarPlace, createCar } from '../__tests__/fixtures/places';
+import { createCarPlace, createCar, createStringPlace } from '../__tests__/fixtures/places';
 import type { PlaceData, TransitionData, ArcData } from '../types';
 import type { Guard, Condition } from '../models/guards';
 import type { MoveActivation } from '../activations';
@@ -50,7 +50,8 @@ function createMoveActivation(): MoveActivation {
   return {
     id: 'act-move-1',
     type: 'Move',
-    input: { type: 'input', number: 1 }, // Input1 = from connected input places
+    input: { type: 'input', number: 1 },
+    count: 1 // Input1 = from connected input places
   };
 }
 
@@ -165,6 +166,224 @@ describe('Car Routing', () => {
       // car2's first target is t1, but car2 is NOT the first car, so it doesn't matter
       expect(result.executionList.length).toBe(1);
       expect(result.executionList[0].transitionId).toBe('t2');
+    });
+  });
+
+  describe('Intersection Simulation (Real-World Scenario)', () => {
+    /**
+     * Test based on user-reported issue: proj3 Intersection
+     *
+     * Network topology:
+     *   Entry1 (4 cars) -> L_entry (delay 0) -> Lane1 (cap 3)
+     *                                              |
+     *                                          I_entry (delay 1)
+     *                                              |
+     *                      Semafor (Green) --------+
+     *                                              |
+     *                      Intersection (cap 4) <--+
+     *                                              |
+     *                                      (feedback arc)
+     *
+     * L_entry: $1.count > 0 && !$2.full (move from Entry1 to Lane1)
+     * I_entry: $1.count > 0 && $2.count > 0 && ($2[0] == "Green" || $2[0] == "Yellow") && !$3.full
+     *          (move from Lane1 to Intersection)
+     */
+    it('should correctly simulate traffic intersection over 2 ticks', () => {
+      // Initial state: Entry1 has 4 cars (alice, bob, conor, david)
+      const entry1 = createCarPlace('entry1', 'Entry1', [
+        createCar('alice', [], { color: '#000000' }),
+        createCar('bob', [], { color: '#000000' }),
+        createCar('conor', [], { color: '#000000' }),
+        createCar('david', [], { color: '#000000' }),
+      ]);
+
+      const lane1 = createCarPlace('lane1', 'Lane1', [], 3); // capacity 3
+      const semafor = createStringPlace('semafor', 'Semafor', ['Green']);
+      const intersection = createCarPlace('intersection', 'Intersection', [], 4); // capacity 4
+
+      // L_entry transition: Entry1 + Lane1 -> Lane1
+      // Guard: $1.count > 0 && !$2.full
+      const l_entry: TransitionData = {
+        id: 'l_entry',
+        name: 'L_entry',
+        delay: 0,
+        isAsync: false,
+        externalDelay: false,
+        tags: [],
+        rotation: 0,
+        guards: [
+          {
+            id: 'guard-l_entry',
+            condition: createCondition('$1.count > 0 && !$2.full'),
+            activations: [createMoveActivation()],
+          },
+        ],
+      };
+
+      // I_entry transition: Lane1 + Semafor + Intersection -> Intersection
+      // Guard: $1.count > 0 && $2.count > 0 && ($2[0] == "Green" || $2[0] == "Yellow") && !$3.full
+      const i_entry: TransitionData = {
+        id: 'i_entry',
+        name: 'I_entry',
+        delay: 1,
+        isAsync: false,
+        externalDelay: false,
+        tags: [],
+        rotation: 0,
+        guards: [
+          {
+            id: 'guard-i_entry',
+            condition: createCondition(
+              '$1.count > 0 && $2.count > 0 && ($2[0] == "Green" || $2[0] == "Yellow") && !$3.full'
+            ),
+            activations: [createMoveActivation()],
+          },
+        ],
+      };
+
+      // Arcs (matching the JSON structure exactly)
+      const edges: ArcData[] = [
+        // Entry1 -> L_entry (priority 1)
+        {
+          id: 'arc-1',
+          source: 'entry1',
+          target: 'l_entry',
+          priority: 1,
+          sourceType: 'place',
+          targetType: 'transition',
+          curvature: 0,
+        },
+        // L_entry -> Lane1 (priority 1)
+        {
+          id: 'arc-2',
+          source: 'l_entry',
+          target: 'lane1',
+          priority: 1,
+          sourceType: 'transition',
+          targetType: 'place',
+          curvature: 0,
+        },
+        // Lane1 -> L_entry (priority 2, feedback arc)
+        {
+          id: 'arc-3',
+          source: 'lane1',
+          target: 'l_entry',
+          priority: 2,
+          sourceType: 'place',
+          targetType: 'transition',
+          curvature: 115,
+        },
+        // Lane1 -> I_entry (priority 1)
+        {
+          id: 'arc-4',
+          source: 'lane1',
+          target: 'i_entry',
+          priority: 1,
+          sourceType: 'place',
+          targetType: 'transition',
+          curvature: 0,
+        },
+        // Semafor -> I_entry (priority 2)
+        {
+          id: 'arc-5',
+          source: 'semafor',
+          target: 'i_entry',
+          priority: 2,
+          sourceType: 'place',
+          targetType: 'transition',
+          curvature: 0,
+        },
+        // I_entry -> Intersection (priority 1)
+        {
+          id: 'arc-6',
+          source: 'i_entry',
+          target: 'intersection',
+          priority: 1,
+          sourceType: 'transition',
+          targetType: 'place',
+          curvature: 0,
+        },
+        // Intersection -> I_entry (priority 3, feedback arc)
+        {
+          id: 'arc-7',
+          source: 'intersection',
+          target: 'i_entry',
+          priority: 3,
+          sourceType: 'place',
+          targetType: 'transition',
+          curvature: 151,
+        },
+      ];
+
+      const net = createTestNet(
+        [entry1, lane1, semafor, intersection],
+        [l_entry, i_entry],
+        edges
+      );
+
+      // Execute tick 1
+      const tick1 = executeTick(net);
+
+      // After tick 1:
+      // - L_entry fires immediately (delay 0): alice moves from Entry1 to Lane1
+      // - I_entry is scheduled (delay 1): alice booked from Lane1
+      // Expected: Entry1 has [bob, conor, david], Lane1 has [alice], Intersection empty
+      const entry1_tick1 = tick1.places.find((p) => p.id === 'entry1')!;
+      const lane1_tick1 = tick1.places.find((p) => p.id === 'lane1')!;
+      const intersection_tick1 = tick1.places.find((p) => p.id === 'intersection')!;
+
+      console.log('\n=== TICK 1 RESULTS ===');
+      console.log('Entry1:', entry1_tick1.count, 'tokens');
+      console.log('Lane1:', lane1_tick1.count, 'tokens');
+      console.log('Intersection:', intersection_tick1.count, 'tokens');
+      console.log('Execution list:', tick1.executionList.map(e => `${e.transitionName}(delay=${e.remainingDelay})`));
+      console.log('Logs:');
+      tick1.logs.filter(l => l.category === 'transition').forEach(l => console.log(`  ${l.message}`));
+
+      expect(entry1_tick1.count).toBe(3);
+      expect(lane1_tick1.count).toBe(1);
+      expect(intersection_tick1.count).toBe(0);
+
+      // Execute tick 2
+      const tick2 = executeTick({
+        places: tick1.places,
+        transitions: tick1.transitions,
+        edges: tick1.edges,
+        executionList: tick1.executionList,
+        networkMessageQueue: tick1.networkMessageQueue,
+        currentTick: 1,
+        netId: 'test-net',
+      });
+
+      // After tick 2:
+      // - I_entry fires (scheduled from tick 1): alice moves to Intersection
+      // - L_entry fires immediately: bob moves from Entry1 to Lane1
+      // - I_entry is scheduled again: bob booked from Lane1
+      // Expected: Entry1 has [conor, david], Lane1 has [bob], Intersection has [alice]
+      const entry1_tick2 = tick2.places.find((p) => p.id === 'entry1')!;
+      const lane1_tick2 = tick2.places.find((p) => p.id === 'lane1')!;
+      const intersection_tick2 = tick2.places.find((p) => p.id === 'intersection')!;
+
+      console.log('\n=== TICK 2 RESULTS ===');
+      console.log('Entry1:', entry1_tick2.tokens.map((t: any) => t.value.model));
+      console.log('Lane1:', lane1_tick2.tokens.map((t: any) => t.value.model));
+      console.log('Intersection:', intersection_tick2.tokens.map((t: any) => t.value.model));
+
+      expect(entry1_tick2.count).toBe(2);
+      expect(entry1_tick2.tokens).toEqual([
+        { type: 'car', value: expect.objectContaining({ model: 'conor' }) },
+        { type: 'car', value: expect.objectContaining({ model: 'david' }) },
+      ]);
+
+      expect(lane1_tick2.count).toBe(1);
+      expect(lane1_tick2.tokens).toEqual([
+        { type: 'car', value: expect.objectContaining({ model: 'bob' }) },
+      ]);
+
+      expect(intersection_tick2.count).toBe(1);
+      expect(intersection_tick2.tokens).toEqual([
+        { type: 'car', value: expect.objectContaining({ model: 'alice' }) },
+      ]);
     });
   });
 });

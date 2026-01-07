@@ -1,36 +1,37 @@
 /**
- * Pure Petri Net Tick Execution Engine
+ * Pure Petri Net Tick Execution Engine (v2 - Rewrite)
  *
  * Takes in complete tick state, returns new state with all changes applied.
  * NO MUTATIONS, NO SIDE EFFECTS, NO REACT KNOWLEDGE.
  *
- * Implements the exact 8-step algorithm from DOMAIN_LOGIC.md (lines 297-339).
+ * Algorithm per tick:
+ * 1. Process network messages
+ * 2. Check all transitions (conditions only) → find enabled
+ * 3. For enabled transitions:
+ *    a. Mark tokens for consumption (based on activations)
+ *    b. Book tokens (clone for execution)
+ *    c. Consume marked tokens
+ *    d. Execute activations with booked tokens
+ * 4. Cascade: repeat step 2-3 until no new transitions enabled
+ * 5. Decrement delays for scheduled transitions
+ * 6. Cleanup
  */
 
 import type { PlaceData, TransitionData, ArcData, Token } from '../types';
+import type { Guard } from '../models/guards';
 import type {
   ExecutionEntry,
   LogEntry,
   QueuedNetworkMessage,
 } from './types';
 import { checkTransition } from './transitionChecker';
-import { bookTokens } from './tokenBooking';
-import {
-  getReadyTransitions,
-  decrementDelays,
-  cleanup,
-  removeExecution,
-} from './executionList';
-import {
-  executeActivation,
-  createInputSnapshot,
-  applyConsumption,
-} from '../utils/activationExecutor';
-import type { ExecutionContext } from '../utils/activationExecutor';
+import { activationRegistry, cloneToken } from '../activations';
+import type { Activation, InputReference, ExecutionContext } from '../activations/types';
 
-/**
- * Complete input state for a tick
- */
+// ============================================================================
+// Types
+// ============================================================================
+
 export interface TickInput {
   places: PlaceData[];
   transitions: TransitionData[];
@@ -42,9 +43,6 @@ export interface TickInput {
   sendMessage?: (msg: any) => void;
 }
 
-/**
- * Complete output state after a tick
- */
 export interface TickOutput {
   places: PlaceData[];
   transitions: TransitionData[];
@@ -53,29 +51,62 @@ export interface TickOutput {
   networkMessageQueue: QueuedNetworkMessage[];
   currentTick: number;
   logs: LogEntry[];
-  /** IDs of transitions that fired during this tick (including cascades) */
   firedTransitionIds: string[];
 }
 
-/**
- * Maximum cascade depth to prevent infinite loops
- */
+/** Transition that passed condition check and is ready to fire */
+interface EnabledTransition {
+  transition: TransitionData;
+  guard: Guard;
+  inputs: PlaceData[];       // Input places in arc priority order
+  inputPlaceIds: string[];   // For tracking
+  matchedCarTarget?: string;
+  resolvedDelay: number;
+}
+
+/** Consumption plan: which tokens to remove from which places */
+type ConsumptionPlan = Map<string, Set<number>>; // placeId -> token indices to consume
+
+/** Booked execution: cloned tokens ready for activation execution */
+interface BookedExecution {
+  transitionId: string;
+  transitionName: string;
+  guard: Guard;
+  bookedInputs: BookedInput[];
+  inputPlaceIds: string[];
+  matchedCarTarget?: string;
+  transitionTags: string[];
+}
+
+interface BookedInput {
+  placeId: string;
+  placeName: string;
+  type: string;
+  tokens: Token[];  // Cloned tokens
+  isConstant: boolean;
+}
+
+/** Scheduled transition (delay > 0) */
+interface ScheduledTransition {
+  transitionId: string;
+  transitionName: string;
+  guardId: string;
+  remainingDelay: number;
+  inputPlaceIds: string[];
+  matchedCarTarget?: string;
+}
+
 const MAX_CASCADE_DEPTH = 100;
 
-/**
- * Execute one complete tick
- *
- * Input: current state
- * Output: new state with all changes applied
- *
- * GUARANTEE: Returns completely new objects, does NOT mutate input.
- */
+// ============================================================================
+// Main Entry Point
+// ============================================================================
+
 export function executeTick(input: TickInput): TickOutput {
-  // Clone input to avoid any mutation
   const state = cloneTickState(input);
   const logs: LogEntry[] = [];
-
   const nextTick = state.currentTick + 1;
+
   logMessage(logs, nextTick, 'info', 'state', '======================================================================');
 
   // 1. PROCESS NETWORK MESSAGES
@@ -87,76 +118,522 @@ export function executeTick(input: TickInput): TickOutput {
   }
 
   // 2. LOG CURRENT STATE
-  {
-    const result = logCurrentState(state.places, nextTick);
-    logs.push(...result.logs);
-  }
+  logPlaces(logs, nextTick, state.places, 'Places initially:');
 
-  // 3. CHECK ALL TRANSITIONS
-  {
-    const result = checkAllTransitions(
+  // 3. MOVE SCHEDULED TRANSITIONS WITH DELAY=0 TO READY (with re-check)
+  const { readyFromScheduled, remainingScheduled, logs: scheduleLogs } = processScheduledTransitions(
+    state.executionList,
+    state.transitions,
+    state.edges,
+    state.places,
+    nextTick
+  );
+  logs.push(...scheduleLogs);
+
+  // Track fired transitions and scheduled transitions
+  const firedThisTick = new Set<string>();
+  let scheduledTransitions: ScheduledTransition[] = remainingScheduled;
+
+  // 4. MAIN EXECUTION LOOP (with cascading)
+  let iteration = 0;
+  let pendingReady = readyFromScheduled;
+
+  while (iteration++ < MAX_CASCADE_DEPTH) {
+    // 4a. CHECK: Find newly enabled transitions
+    const { enabled, scheduled, logs: checkLogs } = checkAllTransitions(
       state.places,
       state.transitions,
       state.edges,
-      state.executionList,
+      firedThisTick,
+      scheduledTransitions,
       nextTick
     );
-    state.places = result.places;
-    state.executionList = result.executionList;
-    logs.push(...result.logs);
-  }
+    logs.push(...checkLogs);
 
-  // 4. EXECUTE READY TRANSITIONS (with cascading)
-  let firedTransitionIds: string[] = [];
-  {
-    const result = executeReadyTransitions(
+    // Add newly scheduled transitions
+    scheduledTransitions = [...scheduledTransitions, ...scheduled];
+
+    // Combine with pending ready (from scheduled that reached delay=0)
+    const allReady = [...pendingReady, ...enabled.filter(e => e.resolvedDelay === 0)];
+    pendingReady = []; // Clear pending
+
+    if (allReady.length === 0) {
+      break; // No more transitions to fire
+    }
+
+    // 4b. MARK: Determine which tokens each transition will consume
+    const consumptionPlan = markTokensForConsumption(allReady);
+
+    // 4c. BOOK: Clone tokens for each transition
+    const booked = bookTokensForExecution(allReady);
+
+    // 4d. CONSUME: Remove marked tokens from places
+    state.places = consumeMarkedTokens(state.places, consumptionPlan);
+
+    // 4e. EXECUTE: Run activations for all ready transitions
+    const { places: newPlaces, logs: execLogs } = executeAllTransitions(
+      booked,
       state.places,
-      state.transitions,
       state.edges,
-      state.executionList,
       nextTick,
       state.netId,
       state.sendMessage
     );
-    state.places = result.places;
-    state.executionList = result.executionList;
-    logs.push(...result.logs);
-    firedTransitionIds = result.firedTransitionIds;
+    state.places = newPlaces;
+    logs.push(...execLogs);
+
+    // Mark as fired
+    allReady.forEach(t => firedThisTick.add(t.transition.id));
+  }
+
+  if (iteration >= MAX_CASCADE_DEPTH) {
+    logMessage(logs, nextTick, 'error', 'error', 
+      `Max cascade depth (${MAX_CASCADE_DEPTH}) exceeded - possible infinite loop`);
   }
 
   // 5. DECREMENT DELAYS
-  state.executionList = decrementDelays(state.executionList);
+  scheduledTransitions = scheduledTransitions.map(s => ({
+    ...s,
+    remainingDelay: s.remainingDelay - 1,
+  }));
 
-  // 6. CLEANUP
-  state.executionList = cleanup(state.executionList);
+  // 6. CLEANUP (remove delay < 0)
+  scheduledTransitions = scheduledTransitions.filter(s => s.remainingDelay >= 0);
+
+  // Convert back to ExecutionEntry format for compatibility
+  const executionList: ExecutionEntry[] = scheduledTransitions.map(s => ({
+    transitionId: s.transitionId,
+    transitionName: s.transitionName,
+    guardId: s.guardId,
+    remainingDelay: s.remainingDelay,
+    tempMarking: new Map(), // Empty - non-booking mode
+    inputPlaceIds: s.inputPlaceIds,
+    matchedCarTarget: s.matchedCarTarget,
+  }));
 
   // LOG FINAL STATE
-  {
-    const placeLines = formatPlacesList(state.places, 'Places finally:');
-    placeLines.forEach((line) => {
-      logMessage(logs, nextTick, 'info', 'state', line);
-    });
-  }
+  logPlaces(logs, nextTick, state.places, 'Places finally:');
   logMessage(logs, nextTick, 'info', 'state', '======================================================================');
 
   return {
     places: state.places,
     transitions: state.transitions,
     edges: state.edges,
-    executionList: state.executionList,
+    executionList,
     networkMessageQueue: state.networkMessageQueue,
     currentTick: nextTick,
     logs,
-    firedTransitionIds,
+    firedTransitionIds: Array.from(firedThisTick),
   };
 }
 
+// ============================================================================
+// Phase 1: Check Transitions (Conditions Only)
+// ============================================================================
+
+function checkAllTransitions(
+  places: PlaceData[],
+  transitions: TransitionData[],
+  edges: ArcData[],
+  firedThisTick: Set<string>,
+  alreadyScheduled: ScheduledTransition[],
+  tick: number
+): {
+  enabled: EnabledTransition[];
+  scheduled: ScheduledTransition[];
+  logs: LogEntry[];
+} {
+  const logs: LogEntry[] = [];
+  const enabled: EnabledTransition[] = [];
+  const scheduled: ScheduledTransition[] = [];
+
+  // Build set of already scheduled transition IDs
+  const scheduledIds = new Set(alreadyScheduled.map(s => s.transitionId));
+
+  for (const transition of transitions) {
+    // Skip if already fired this tick
+    if (firedThisTick.has(transition.id)) continue;
+
+    // Skip if already scheduled
+    if (scheduledIds.has(transition.id)) continue;
+
+    // Check guard conditions (creates a fake empty execution list since we track separately)
+    const result = checkTransition(transition, edges, places, []);
+
+    if (result) {
+      // Resolve delay
+      const { delay: resolvedDelay, logs: delayLogs } = resolveDelay(transition, edges, places, tick);
+      logs.push(...delayLogs);
+
+      const inputPlaceIds = result.inputs.map(p => p.id);
+
+      if (resolvedDelay === 0) {
+        // Ready to fire immediately
+        enabled.push({
+          transition,
+          guard: result.guard,
+          inputs: result.inputs,
+          inputPlaceIds,
+          matchedCarTarget: result.matchedCarTarget,
+          resolvedDelay: 0,
+        });
+
+        logMessage(logs, tick, 'info', 'transition',
+          `${transition.name}: Enabled (delay=0)`);
+      } else {
+        // Schedule for later
+        scheduled.push({
+          transitionId: transition.id,
+          transitionName: transition.name,
+          guardId: result.guard.id,
+          remainingDelay: resolvedDelay,
+          inputPlaceIds,
+          matchedCarTarget: result.matchedCarTarget,
+        });
+
+        logMessage(logs, tick, 'info', 'transition',
+          `${transition.name}: Scheduled with delay=${resolvedDelay}`);
+      }
+    }
+  }
+
+  return { enabled, scheduled, logs };
+}
+
+// ============================================================================
+// Phase 2: Mark Tokens for Consumption
+// ============================================================================
+
 /**
- * STEP 1: Process Network Messages
+ * Analyze activations to determine which tokens will be consumed.
+ * Only Move and ConsumeInput mark tokens for consumption.
+ * Copy does NOT mark tokens (read-only).
+ * Constant places are never marked.
  */
+function markTokensForConsumption(
+  enabled: EnabledTransition[]
+): ConsumptionPlan {
+  const plan: ConsumptionPlan = new Map();
+
+  for (const { guard, inputs } of enabled) {
+    for (const activation of guard.activations) {
+      const consumed = getConsumedTokens(activation, inputs);
+
+      for (const { placeId, tokenIndices, isConstant } of consumed) {
+        // Skip constant places
+        if (isConstant) continue;
+
+        if (!plan.has(placeId)) {
+          plan.set(placeId, new Set());
+        }
+        tokenIndices.forEach(idx => plan.get(placeId)!.add(idx));
+      }
+    }
+  }
+
+  return plan;
+}
+
+/**
+ * Determine which tokens an activation consumes.
+ * Returns array of { placeId, tokenIndices, isConstant }
+ */
+function getConsumedTokens(
+  activation: Activation,
+  inputs: PlaceData[]
+): { placeId: string; tokenIndices: number[]; isConstant: boolean }[] {
+  const result: { placeId: string; tokenIndices: number[]; isConstant: boolean }[] = [];
+
+  // Only these activation types consume tokens
+  const type = activation.type;
+
+  if (type === 'Move') {
+    const move = activation as any;
+    const inputRef: InputReference = move.input;
+    const inputIndex = inputRef.number - 1; // 1-based to 0-based
+
+    if (inputIndex >= 0 && inputIndex < inputs.length) {
+      const place = inputs[inputIndex];
+      const indices = resolveTokenIndices(inputRef, place, move.count);
+      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
+    }
+  } else if (type === 'ConsumeInput') {
+    const consume = activation as any;
+    const inputRef: InputReference = consume.input;
+    const inputIndex = inputRef.number - 1;
+
+    if (inputIndex >= 0 && inputIndex < inputs.length) {
+      const place = inputs[inputIndex];
+      const indices = resolveTokenIndices(inputRef, place);
+      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
+    }
+  } else if (type === 'Add' || type === 'Sub' || type === 'Multiply') {
+    // Arithmetic operations consume their inputs
+    const arith = activation as any;
+    for (const inputRef of arith.inputs || []) {
+      const inputIndex = inputRef.number - 1;
+      if (inputIndex >= 0 && inputIndex < inputs.length) {
+        const place = inputs[inputIndex];
+        const indices = resolveTokenIndices(inputRef, place);
+        result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
+      }
+    }
+  } else if (type === 'SendOverNetwork') {
+    // SendOverNetwork consumes its input
+    const send = activation as any;
+    const inputRef: InputReference = send.input;
+    const inputIndex = inputRef.number - 1;
+
+    if (inputIndex >= 0 && inputIndex < inputs.length) {
+      const place = inputs[inputIndex];
+      const indices = resolveTokenIndices(inputRef, place);
+      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
+    }
+  }
+  // Copy and Clear do NOT consume tokens
+
+  return result;
+}
+
+/**
+ * Resolve which token indices are referenced by an InputReference
+ */
+function resolveTokenIndices(
+  ref: InputReference,
+  place: PlaceData,
+  count?: number
+): number[] {
+  if (ref.tokenIndex !== undefined) {
+    // Specific token: Input1[0]
+    return [ref.tokenIndex];
+  } else if (count !== undefined) {
+    // First N tokens
+    return Array.from({ length: Math.min(count, place.tokens.length) }, (_, i) => i);
+  } else {
+    // All tokens
+    return Array.from({ length: place.tokens.length }, (_, i) => i);
+  }
+}
+
+// ============================================================================
+// Phase 3: Book Tokens (Clone for Execution)
+// ============================================================================
+
+function bookTokensForExecution(enabled: EnabledTransition[]): BookedExecution[] {
+  return enabled.map(({ transition, guard, inputs, inputPlaceIds, matchedCarTarget }) => ({
+    transitionId: transition.id,
+    transitionName: transition.name,
+    guard,
+    bookedInputs: inputs.map(place => ({
+      placeId: place.id,
+      placeName: place.name,
+      type: place.type,
+      tokens: place.tokens.map(t => cloneToken(t)),
+      isConstant: place.isConstant ?? false,
+    })),
+    inputPlaceIds,
+    matchedCarTarget,
+    transitionTags: transition.tags,
+  }));
+}
+
+// ============================================================================
+// Phase 4: Consume Marked Tokens
+// ============================================================================
+
+function consumeMarkedTokens(places: PlaceData[], plan: ConsumptionPlan): PlaceData[] {
+  return places.map(place => {
+    const indicesToRemove = plan.get(place.id);
+    if (!indicesToRemove || indicesToRemove.size === 0) {
+      return place; // No changes
+    }
+
+    // Remove tokens in descending order to avoid index shifting
+    const sortedIndices = Array.from(indicesToRemove).sort((a, b) => b - a);
+    const newTokens = [...place.tokens];
+
+    for (const idx of sortedIndices) {
+      if (idx >= 0 && idx < newTokens.length) {
+        newTokens.splice(idx, 1);
+      }
+    }
+
+    return {
+      ...place,
+      tokens: newTokens,
+      count: newTokens.length,
+    };
+  });
+}
+
+// ============================================================================
+// Phase 5: Execute Activations
+// ============================================================================
+
+function executeAllTransitions(
+  booked: BookedExecution[],
+  places: PlaceData[],
+  edges: ArcData[],
+  tick: number,
+  netId: string,
+  sendMessage?: (msg: any) => void
+): {
+  places: PlaceData[];
+  logs: LogEntry[];
+} {
+  const logs: LogEntry[] = [];
+  let updatedPlaces = deepClonePlaces(places);
+
+  for (const exec of booked) {
+    const result = executeSingleTransition(exec, updatedPlaces, edges, tick, netId, sendMessage);
+    updatedPlaces = result.places;
+    logs.push(...result.logs);
+  }
+
+  return { places: updatedPlaces, logs };
+}
+
+function executeSingleTransition(
+  exec: BookedExecution,
+  places: PlaceData[],
+  edges: ArcData[],
+  tick: number,
+  netId: string,
+  sendMessage?: (msg: any) => void
+): {
+  places: PlaceData[];
+  logs: LogEntry[];
+} {
+  const logs: LogEntry[] = [];
+  let updatedPlaces = deepClonePlaces(places);
+
+  // Resolve output places
+  const outputArcs = edges
+    .filter(e => e.source === exec.transitionId && e.sourceType === 'transition')
+    .sort((a, b) => a.priority - b.priority);
+
+  const outputs = outputArcs.map(arc => {
+    const place = updatedPlaces.find(p => p.id === arc.target);
+    if (!place) throw new Error(`Output place not found: ${arc.target}`);
+    return place;
+  });
+
+  // Build inputs from booked tokens
+  const inputs = exec.bookedInputs.map((bi, idx) => ({
+    id: bi.placeId,
+    name: `Input${idx + 1}`,
+    type: bi.type,
+    tokens: bi.tokens,
+    count: bi.tokens.length,
+  }));
+
+  // Create snapshot for activation execution
+  // Note: We've already consumed, so mutableInputs won't be used for restoration
+  const snapshot = {
+    mutableInputs: inputs,
+    frozenInputs: inputs.map(input => ({
+      ...input,
+      tokens: input.tokens.map(cloneToken),
+    })),
+    consumptionMarker: new Set<string>(),
+  };
+
+  // Execute all activations
+  const context: ExecutionContext = {
+    sendMessage,
+    netId,
+    matchedCarTarget: exec.matchedCarTarget,
+    transitionTags: exec.transitionTags,
+  };
+
+  for (const activation of exec.guard.activations) {
+    try {
+      const registration = activationRegistry[activation.type];
+      if (!registration) {
+        throw new Error(`Unknown activation type: ${activation.type}`);
+      }
+      registration.execute(activation, snapshot, outputs, context);
+    } catch (err) {
+      logMessage(logs, tick, 'error', 'transition',
+        `${exec.transitionName}: Activation failed - ${(err as Error).message}`);
+    }
+  }
+
+  logMessage(logs, tick, 'info', 'transition',
+    `${exec.transitionName} fired: ${formatGuardSummary(exec.guard)}`);
+
+  return { places: updatedPlaces, logs };
+}
+
+// ============================================================================
+// Scheduled Transitions Processing
+// ============================================================================
+
+function processScheduledTransitions(
+  executionList: ExecutionEntry[],
+  transitions: TransitionData[],
+  edges: ArcData[],
+  places: PlaceData[],
+  tick: number
+): {
+  readyFromScheduled: EnabledTransition[];
+  remainingScheduled: ScheduledTransition[];
+  logs: LogEntry[];
+} {
+  const logs: LogEntry[] = [];
+  const ready: EnabledTransition[] = [];
+  const remaining: ScheduledTransition[] = [];
+
+  for (const entry of executionList) {
+    if (entry.remainingDelay === 0) {
+      // Time to fire - but first re-check the guard
+      const transition = transitions.find(t => t.id === entry.transitionId);
+      if (!transition) {
+        logMessage(logs, tick, 'error', 'error', `Transition ${entry.transitionId} not found`);
+        continue;
+      }
+
+      // Re-check conditions
+      const result = checkTransition(transition, edges, places, []);
+
+      if (result) {
+        ready.push({
+          transition,
+          guard: result.guard,
+          inputs: result.inputs,
+          inputPlaceIds: result.inputs.map(p => p.id),
+          matchedCarTarget: result.matchedCarTarget,
+          resolvedDelay: 0,
+        });
+        logMessage(logs, tick, 'info', 'transition',
+          `${transition.name}: Scheduled delay elapsed, conditions still valid`);
+      } else {
+        logMessage(logs, tick, 'warning', 'transition',
+          `${entry.transitionName}: Scheduled delay elapsed but conditions no longer valid, cancelled`);
+      }
+    } else {
+      // Not ready yet, keep scheduled
+      remaining.push({
+        transitionId: entry.transitionId,
+        transitionName: entry.transitionName,
+        guardId: entry.guardId,
+        remainingDelay: entry.remainingDelay,
+        inputPlaceIds: entry.inputPlaceIds,
+        matchedCarTarget: entry.matchedCarTarget,
+      });
+    }
+  }
+
+  return { readyFromScheduled: ready, remainingScheduled: remaining, logs };
+}
+
+// ============================================================================
+// Network Message Processing
+// ============================================================================
+
 function processNetworkMessages(
   places: PlaceData[],
-  networkMessageQueue: QueuedNetworkMessage[],
+  queue: QueuedNetworkMessage[],
   tick: number
 ): {
   places: PlaceData[];
@@ -165,523 +642,46 @@ function processNetworkMessages(
 } {
   const logs: LogEntry[] = [];
 
-  if (networkMessageQueue.length === 0) {
-    return { places, networkMessageQueue, logs };
+  if (queue.length === 0) {
+    return { places, networkMessageQueue: queue, logs };
   }
 
-  // Clone places for mutation
   let updatedPlaces = deepClonePlaces(places);
-  // networkMessageQueue.length checked implicitly via filtering below
 
-  networkMessageQueue.forEach((msg) => {
-    try {
-      // Find target place
-      const targetPlace = updatedPlaces.find((p) => p.name === msg.targetPlace);
+  for (const msg of queue) {
+    const targetPlace = updatedPlaces.find(p => p.name === msg.targetPlace);
 
-      if (!targetPlace) {
-        logMessage(
-          logs,
-          tick,
-          'error',
-          'network',
-          `Target place "${msg.targetPlace}" not found`
-        );
-        return;
-      }
-
-      // Type check
-      if (targetPlace.type !== msg.dataType) {
-        logMessage(
-          logs,
-          tick,
-          'error',
-          'network',
-          `Type mismatch: ${msg.targetPlace} expects ${targetPlace.type}, got ${msg.dataType}`
-        );
-        return;
-      }
-
-      // Add token with FIFO overflow handling
-      const token: Token = { type: msg.dataType as any, value: msg.data };
-      targetPlace.tokens.push(token);
-
-      // FIFO overflow: If capacity exceeded, remove oldest tokens first
-      if (targetPlace.capacity !== undefined && targetPlace.tokens.length > targetPlace.capacity) {
-        const overflow = targetPlace.tokens.length - targetPlace.capacity;
-        targetPlace.tokens.splice(0, overflow);
-      }
-
-      targetPlace.count = targetPlace.tokens.length;
-
-      logMessage(
-        logs,
-        tick,
-        'info',
-        'network',
-        `← ${msg.sourceNet}: Received ${msg.dataType} at ${msg.targetPlace}`
-      );
-    } catch (err) {
-      logMessage(logs, tick, 'error', 'network', `Message processing error: ${err}`);
-    }
-  });
-
-  return {
-    places: updatedPlaces,
-    networkMessageQueue: [], // Clear processed messages
-    logs,
-  };
-}
-
-/**
- * STEP 2: Log Current State
- */
-function logCurrentState(
-  places: PlaceData[],
-  tick: number
-): {
-  logs: LogEntry[];
-} {
-  const logs: LogEntry[] = [];
-  
-  // Create multi-line place listing
-  const placeLines = formatPlacesList(places, 'Places initially:');
-  
-  // Log each line separately to keep logs clean
-  placeLines.forEach((line) => {
-    logMessage(logs, tick, 'info', 'state', line);
-  });
-
-  return { logs };
-}
-
-/**
- * STEP 3: Check All Transitions
- * 
- * Non-Booking Mode:
- * - If delay = 0: Book tokens immediately, consume from places, add to ExecutionList
- * - If delay > 0: Add to ExecutionList with EMPTY TempMarking, tokens stay visible.
- *   Guard will be re-checked when delay reaches 0.
- * 
- * @param firedThisTick - Set of transition IDs that have already fired in this tick (cascade protection)
- */
-function checkAllTransitions(
-  places: PlaceData[],
-  transitions: TransitionData[],
-  edges: ArcData[],
-  executionList: ExecutionEntry[],
-  tick: number,
-  firedThisTick: Set<string> = new Set()
-): {
-  places: PlaceData[];
-  executionList: ExecutionEntry[];
-  logs: LogEntry[];
-} {
-  const logs: LogEntry[] = [];
-  let updatedPlaces = deepClonePlaces(places);
-  let updatedExecutionList = [...executionList];
-
-  transitions.forEach((transition) => {
-    // Skip if this transition already fired in this tick (cascade protection)
-    if (firedThisTick.has(transition.id)) {
-      return;
-    }
-    
-    const result = checkTransition(transition, edges, updatedPlaces, updatedExecutionList);
-
-    if (result) {
-      // Resolve the actual delay (fixed or external)
-      const { delay: resolvedDelay, logs: delayLogs } = resolveDelay(
-        transition,
-        edges,
-        updatedPlaces,
-        tick
-      );
-      logs.push(...delayLogs);
-
-      if (resolvedDelay === 0) {
-        // No delay: Book tokens immediately and consume from places
-        const entry = bookTokens(
-          transition.id,
-          transition.name,
-          result.guard,
-          result.inputs,
-          resolvedDelay
-        );
-        
-        // Store matched car target for later consumption
-        if (result.matchedCarTarget) {
-          (entry as any).matchedCarTarget = result.matchedCarTarget;
-          }
-
-        // Consume tokens from places (non-constant only)
-        result.inputs.forEach((inputPlace) => {
-          const placeToUpdate = updatedPlaces.find((p) => p.id === inputPlace.id);
-          if (placeToUpdate && !inputPlace.isConstant) {
-            placeToUpdate.tokens = [];
-            placeToUpdate.count = 0;
-          }
-        });
-
-        updatedExecutionList.push(entry);
-
-        logMessage(
-          logs,
-          tick,
-          'info',
-          'transition',
-          `${transition.name}: Enabled, booked tokens (delay=0)`
-        );
-      } else {
-        // Has delay: Add to ExecutionList but DON'T book/consume tokens yet
-        // Tokens remain visible, guard will be re-checked when delay reaches 0
-        const entry: ExecutionEntry = {
-          transitionId: transition.id,
-          transitionName: transition.name,
-          guardId: result.guard.id,
-          remainingDelay: resolvedDelay,
-          tempMarking: new Map(), // Empty - non-booking mode
-          inputPlaceIds: result.inputs.map(p => p.id),
-          matchedCarTarget: result.matchedCarTarget, // Store matched target
-        };
-
-        updatedExecutionList.push(entry);
-
-        logMessage(
-          logs,
-          tick,
-          'info',
-          'transition',
-          `${transition.name}: Scheduled with delay=${resolvedDelay}`
-        );
-      }
-    }
-  });
-
-  return {
-    places: updatedPlaces,
-    executionList: updatedExecutionList,
-    logs,
-  };
-}
-
-/**
- * STEP 4: Execute Ready Transitions (with Cascading)
- * 
- * Each transition can fire at most once per tick (firedThisTick tracking).
- * For delayed transitions (empty TempMarking), re-check the guard before firing.
- */
-function executeReadyTransitions(
-  places: PlaceData[],
-  transitions: TransitionData[],
-  edges: ArcData[],
-  executionList: ExecutionEntry[],
-  tick: number,
-  netId: string,
-  sendMessage?: (msg: any) => void
-): {
-  places: PlaceData[];
-  executionList: ExecutionEntry[];
-  logs: LogEntry[];
-  firedTransitionIds: string[];
-} {
-  const logs: LogEntry[] = [];
-  let updatedPlaces = deepClonePlaces(places);
-  let updatedExecutionList = [...executionList];
-  
-  // Track which transitions have fired THIS tick (one fire per tick max)
-  const firedThisTick = new Set<string>();
-
-  let iteration = 0;
-
-  while (true) {
-    const ready = getReadyTransitions(updatedExecutionList);
-
-    if (ready.length === 0) {
-      break;
+    if (!targetPlace) {
+      logMessage(logs, tick, 'error', 'network', `Target place "${msg.targetPlace}" not found`);
+      continue;
     }
 
-    if (++iteration > MAX_CASCADE_DEPTH) {
-      logMessage(
-        logs,
-        tick,
-        'error',
-        'error',
-        `Max cascade depth (${MAX_CASCADE_DEPTH}) exceeded - possible infinite loop`
-      );
-      break;
+    if (targetPlace.type !== msg.dataType) {
+      logMessage(logs, tick, 'error', 'network',
+        `Type mismatch: ${msg.targetPlace} expects ${targetPlace.type}, got ${msg.dataType}`);
+      continue;
     }
 
-    // Execute all ready transitions
-    ready.forEach((entry) => {
-      // Skip if already fired this tick
-      if (firedThisTick.has(entry.transitionId)) {
-        updatedExecutionList = removeExecution(updatedExecutionList, entry.transitionId);
-        return;
-      }
+    const token: Token = { type: msg.dataType as any, value: msg.data };
+    targetPlace.tokens.push(token);
 
-      // Check if this is a delayed transition (empty TempMarking = non-booking mode)
-      const isDelayedTransition = entry.tempMarking.size === 0;
-      
-      if (isDelayedTransition) {
-        // Re-check the guard now that delay has elapsed
-        const transition = transitions.find(t => t.id === entry.transitionId);
-        if (!transition) {
-          logMessage(logs, tick, 'error', 'error', `Transition ${entry.transitionId} not found`);
-          updatedExecutionList = removeExecution(updatedExecutionList, entry.transitionId);
-          return;
-        }
+    // FIFO overflow handling
+    if (targetPlace.capacity !== undefined && targetPlace.tokens.length > targetPlace.capacity) {
+      const overflow = targetPlace.tokens.length - targetPlace.capacity;
+      targetPlace.tokens.splice(0, overflow);
+    }
 
-        // Re-check guard (pass empty execution list to allow this transition to match)
-        const execListWithoutThis = updatedExecutionList.filter(e => e.transitionId !== entry.transitionId);
-        const recheckResult = checkTransition(transition, edges, updatedPlaces, execListWithoutThis);
-        
-        if (!recheckResult) {
-          // Guard no longer matches - cancel the scheduled transition
-          logMessage(
-            logs,
-            tick,
-            'warning',
-            'transition',
-            `${entry.transitionName}: Guard no longer valid after delay, cancelled`
-          );
-          updatedExecutionList = removeExecution(updatedExecutionList, entry.transitionId);
-          return;
-        }
-
-        // Guard still valid - book tokens NOW
-        const bookedEntry = bookTokens(
-          transition.id,
-          transition.name,
-          recheckResult.guard,
-          recheckResult.inputs,
-          0 // delay is 0 now
-        );
-
-        // Store matched car target for later consumption (from re-check)
-        if (recheckResult.matchedCarTarget) {
-          (bookedEntry as any).matchedCarTarget = recheckResult.matchedCarTarget;
-          }
-
-        // Consume tokens from places (non-constant only)
-        recheckResult.inputs.forEach((inputPlace) => {
-          const placeToUpdate = updatedPlaces.find((p) => p.id === inputPlace.id);
-          if (placeToUpdate && !inputPlace.isConstant) {
-            placeToUpdate.tokens = [];
-            placeToUpdate.count = 0;
-          }
-        });
-
-        // Execute with the freshly booked entry
-        const result = executeTransition(
-          bookedEntry,
-          updatedPlaces,
-          transitions,
-          edges,
-          tick,
-          netId,
-          sendMessage
-        );
-        updatedPlaces = result.places;
-        logs.push(...result.logs);
-      } else {
-        // Immediate transition - execute with existing TempMarking
-        const result = executeTransition(
-          entry,
-          updatedPlaces,
-          transitions,
-          edges,
-          tick,
-          netId,
-          sendMessage
-        );
-        updatedPlaces = result.places;
-        logs.push(...result.logs);
-      }
-
-      // Mark as fired this tick
-      firedThisTick.add(entry.transitionId);
-      
-      // Remove from execution list
-      updatedExecutionList = removeExecution(updatedExecutionList, entry.transitionId);
-    });
-
-    // RE-CHECK all transitions (cascading) - pass firedThisTick to prevent re-firing
-    const reCheckResult = checkAllTransitions(
-      updatedPlaces,
-      transitions,
-      edges,
-      updatedExecutionList,
-      tick,
-      firedThisTick
-    );
-    updatedPlaces = reCheckResult.places;
-    updatedExecutionList = reCheckResult.executionList;
-    logs.push(...reCheckResult.logs);
+    targetPlace.count = targetPlace.tokens.length;
+    logMessage(logs, tick, 'info', 'network', `← ${msg.sourceNet}: Received ${msg.dataType} at ${msg.targetPlace}`);
   }
 
-  return {
-    places: updatedPlaces,
-    executionList: updatedExecutionList,
-    logs,
-    firedTransitionIds: Array.from(firedThisTick),
-  };
+  return { places: updatedPlaces, networkMessageQueue: [], logs };
 }
 
-/**
- * Execute a single transition
- * Runs all activations from the matched guard
- */
-function executeTransition(
-  entry: ExecutionEntry,
-  places: PlaceData[],
-  transitions: TransitionData[],
-  edges: ArcData[],
-  tick: number,
-  netId: string,
-  sendMessage?: (msg: any) => void
-): {
-  places: PlaceData[];
-  logs: LogEntry[];
-} {
-  const logs: LogEntry[] = [];
-  let updatedPlaces = deepClonePlaces(places);
+// ============================================================================
+// Delay Resolution
+// ============================================================================
 
-  // Find transition
-  const transition = transitions.find((t) => t.id === entry.transitionId);
-  if (!transition) {
-    logMessage(logs, tick, 'error', 'error', `Transition ${entry.transitionId} not found`);
-    return { places: updatedPlaces, logs };
-  }
-
-  // Find matched guard
-  const guard = transition.guards.find((g) => g.id === entry.guardId);
-  if (!guard) {
-    logMessage(logs, tick, 'error', 'error', `Guard ${entry.guardId} not found`);
-    return { places: updatedPlaces, logs };
-  }
-
-  // Resolve output places (sorted by arc priority for Output1, Output2, etc.)
-  const outputArcs = edges
-    .filter(
-      (e) => e.source === entry.transitionId && e.sourceType === 'transition'
-    )
-    .sort((a, b) => a.priority - b.priority);
-  const outputs = outputArcs.map((arc) => {
-    const place = updatedPlaces.find((p) => p.id === arc.target);
-    if (!place) {
-      throw new Error(`Output place not found: ${arc.target}`);
-    }
-    return place;
-  });
-
-  // Build inputs from TempMarking
-  const inputs = Array.from(entry.tempMarking.entries())
-    .sort((a, b) => a[0] - b[0])
-    .map(([priority, tokens]) => ({
-      id: `temp-${priority}`,
-      name: `Input${priority}`,
-      type: tokens[0]?.type || 'integer',
-      tokens,
-      count: tokens.length,
-    }));
-
-  // Create snapshot for consistent reading across all activations
-  const snapshot = createInputSnapshot(inputs);
-
-  // Execute all activations (read from frozen snapshot, mark consumption)
-  guard.activations.forEach((activation) => {
-    try {
-      const context: ExecutionContext = {
-        sendMessage,
-        netId,
-        matchedCarTarget: entry.matchedCarTarget,
-        transitionTags: transition.tags,
-      };
-
-      executeActivation(activation, snapshot, outputs, context);
-      } catch (err) {
-      logMessage(
-        logs,
-        tick,
-        'error',
-        'transition',
-        `${entry.transitionName}: Activation failed - ${(err as Error).message}`
-      );
-    }
-  });
-
-  // Apply consumption: remove marked tokens from mutable inputs
-  applyConsumption(snapshot);
-
-  // Restore any remaining (unconsumed) tokens to their original places
-  // This handles partial consumption (e.g., Move($1[0]) on a place with 2 tokens)
-  inputs.forEach((input, index) => {
-    // If there are ANY tokens still in the input array, restore them
-    if (input.tokens.length > 0) {
-      const originalPlaceId = entry.inputPlaceIds[index];
-      const originalPlace = updatedPlaces.find((p) => p.id === originalPlaceId);
-      
-      if (originalPlace) {
-        originalPlace.tokens.push(...input.tokens);
-        originalPlace.count = originalPlace.tokens.length;
-      }
-    }
-  });
-
-  logMessage(
-    logs,
-    tick,
-    'info',
-    'transition',
-    `${entry.transitionName} fired: ${formatConditionAndActivations(guard, entry.inputPlaceIds, edges)}`
-  );
-
-  return { places: updatedPlaces, logs };
-}
-
-/**
- * ========================================================================
- * Utility Functions
- * ========================================================================
- */
-
-/**
- * Deep clone tick state to avoid mutations
- */
-function cloneTickState(input: TickInput): TickInput {
-  return {
-    ...input,
-    places: deepClonePlaces(input.places),
-    transitions: input.transitions.map((t) => ({ ...t, guards: [...t.guards] })),
-    edges: input.edges.map((e) => ({ ...e })),
-    executionList: input.executionList.map((e) => ({
-      ...e,
-      tempMarking: new Map(e.tempMarking),
-      inputPlaceIds: [...e.inputPlaceIds],
-    })),
-    networkMessageQueue: input.networkMessageQueue.map((m) => ({ ...m })),
-  };
-}
-
-/**
- * Deep clone places
- */
-function deepClonePlaces(places: PlaceData[]): PlaceData[] {
-  return places.map((place) => ({
-    ...place,
-    tokens: place.tokens.map((t) => ({ ...t })),
-    initialTokens: place.initialTokens.map((t) => ({ ...t })),
-  }));
-}
-
-/**
- * Resolve the actual delay for a transition
- * 
- * If externalDelay is true, reads the delay value from Input1[0]
- * Otherwise, returns the fixed transition.delay
- * 
- * Returns { delay, logs } where logs contains any warnings/errors encountered
- */
 function resolveDelay(
   transition: TransitionData,
   edges: ArcData[],
@@ -694,81 +694,68 @@ function resolveDelay(
     return { delay: transition.delay, logs };
   }
 
-  // Find the input place with priority 1 (Input1)
+  // Find Input1 for external delay
   const input1Arc = edges
-    .filter((e) => e.target === transition.id)
-    .sort((a, b) => a.priority - b.priority)[0]; // First arc (priority 1)
+    .filter(e => e.target === transition.id && e.targetType === 'transition')
+    .sort((a, b) => a.priority - b.priority)[0];
 
   if (!input1Arc) {
-    logMessage(
-      logs,
-      tick,
-      'error',
-      'transition',
-      `${transition.name}: External delay enabled but no Input1 found. Using delay=0.`
-    );
+    logMessage(logs, tick, 'error', 'transition',
+      `${transition.name}: External delay enabled but no Input1 found. Using delay=0.`);
     return { delay: 0, logs };
   }
 
-  const input1Place = places.find((p) => p.id === input1Arc.source);
-
-  if (!input1Place) {
-    logMessage(
-      logs,
-      tick,
-      'error',
-      'transition',
-      `${transition.name}: Input1 place not found. Using delay=0.`
-    );
+  const input1Place = places.find(p => p.id === input1Arc.source);
+  if (!input1Place || input1Place.tokens.length === 0) {
+    logMessage(logs, tick, 'error', 'transition',
+      `${transition.name}: Input1 has no token. Using delay=0.`);
     return { delay: 0, logs };
   }
 
-  // Get token at index 0
   const token = input1Place.tokens[0];
-
-  if (!token) {
-    logMessage(
-      logs,
-      tick,
-      'error',
-      'transition',
-      `${transition.name}: Input1[0] has no token. Using delay=0.`
-    );
-    return { delay: 0, logs };
-  }
-
-  // Extract numeric value
   if (token.type !== 'integer' && token.type !== 'float') {
-    logMessage(
-      logs,
-      tick,
-      'error',
-      'transition',
-      `${transition.name}: Input1[0] is not numeric (type: ${token.type}). Using delay=0.`
-    );
+    logMessage(logs, tick, 'error', 'transition',
+      `${transition.name}: Input1[0] is not numeric (type: ${token.type}). Using delay=0.`);
     return { delay: 0, logs };
   }
 
   let delay = token.value as number;
-
-  // Clamp to 0 and warn if negative
   if (delay < 0) {
-    logMessage(
-      logs,
-      tick,
-      'warning',
-      'transition',
-      `${transition.name}: Input1[0] has negative delay (${delay}). Clamped to 0.`
-    );
+    logMessage(logs, tick, 'warning', 'transition',
+      `${transition.name}: Input1[0] has negative delay (${delay}). Clamped to 0.`);
     delay = 0;
   }
 
   return { delay, logs };
 }
 
-/**
- * Add log entry
- */
+// ============================================================================
+// Utility Functions
+// ============================================================================
+
+function cloneTickState(input: TickInput): TickInput {
+  return {
+    ...input,
+    places: deepClonePlaces(input.places),
+    transitions: input.transitions.map(t => ({ ...t, guards: [...t.guards] })),
+    edges: input.edges.map(e => ({ ...e })),
+    executionList: input.executionList.map(e => ({
+      ...e,
+      tempMarking: new Map(e.tempMarking),
+      inputPlaceIds: [...e.inputPlaceIds],
+    })),
+    networkMessageQueue: input.networkMessageQueue.map(m => ({ ...m })),
+  };
+}
+
+function deepClonePlaces(places: PlaceData[]): PlaceData[] {
+  return places.map(place => ({
+    ...place,
+    tokens: place.tokens.map(t => JSON.parse(JSON.stringify(t))),
+    initialTokens: place.initialTokens.map(t => JSON.parse(JSON.stringify(t))),
+  }));
+}
+
 function logMessage(
   logs: LogEntry[],
   tick: number,
@@ -777,140 +764,45 @@ function logMessage(
   message: string,
   details?: any
 ): void {
-  logs.push({
-    tick,
-    timestamp: Date.now(),
-    level,
-    category,
-    message,
-    details,
-  });
+  logs.push({ tick, timestamp: Date.now(), level, category, message, details });
 
-  // Also log to console
   const prefix = `[Tick ${tick}]`;
-  if (level === 'error') {
-    console.error(prefix, message, details);
-  } else if (level === 'warning') {
-    console.warn(prefix, message, details);
-  } else {
+  if (level === 'error') console.error(prefix, message, details);
+  else if (level === 'warning') console.warn(prefix, message, details);
+}
+
+function logPlaces(logs: LogEntry[], tick: number, places: PlaceData[], label: string): void {
+  const formatToken = (t: Token): string => {
+    if (t.type === 'car') {
+      const car = t.value as any;
+      const types = [];
+      if (car.isBus) types.push('Bus');
+      if (car.isTaxi) types.push('Taxi');
+      if (car.isPriority) types.push('Priority');
+      return `Car(${car.model}, ${types.join('|') || 'Regular'} -> [${car.targets.join(',')}])`;
     }
-}
-
-/**
- * Format a single token for display
- */
-function formatToken(token: Token): string {
-  if (token.type === 'car') {
-    const car = token.value as any;
-    // Format: Car(model, type -> targets)
-    const types = [];
-    if (car.isBus) types.push('Bus');
-    if (car.isTaxi) types.push('Taxi');
-    if (car.isPriority) types.push('Priority');
-    const typeStr = types.length > 0 ? types.join('|') : 'Regular';
-    const targets = car.targets.join(',');
-    return `Car(${car.model}, ${typeStr} -> [${targets}])`;
-  }
-  return String(token.value);
-}
-
-/**
- * Format tokens for display
- */
-function formatTokens(tokens: Token[]): string {
-  return tokens.map(formatToken).join(', ');
-}
-
-/**
- * Format a place with its details for logging
- */
-function formatPlaceDetail(place: PlaceData): string {
-  const tokens = place.count === 0 ? '[]' : `[${formatTokens(place.tokens)}]`;
-  return `${place.name}(${place.type})${tokens}`;
-}
-
-/**
- * Format all places for "Places initially" or "Places finally" output
- * Groups places for readability (3 per line)
- */
-function formatPlacesList(places: PlaceData[], label: string): string[] {
-  const placesPerLine = 3;
-  const formatted = places.map(formatPlaceDetail);
-  const lines: string[] = [label];
-  
-  for (let i = 0; i < formatted.length; i += placesPerLine) {
-    const chunk = formatted.slice(i, i + placesPerLine);
-    lines.push('  ' + chunk.join(', '));
-  }
-  
-  return lines;
-}
-
-/**
- * Format a single activation for display (matching the UI format)
- */
-function formatActivationDisplay(activation: any, _inputPlaceIds: string[], _edges: ArcData[]): string {
-  if (!activation || !activation.type) return 'Unknown';
-  
-  const type = activation.type;
-  
-  // Helper to format output target
-  const formatOutputs = (outputIds?: number[]): string => {
-    if (!outputIds || outputIds.length === 0) return 'All outputs';
-    return `Output${outputIds.join(', Output')}`;
+    return String(t.value);
   };
-  
-  switch (type) {
-    case 'Move': {
-      const inputRef = activation.input;
-      const inputStr = inputRef.tokenIndex !== undefined 
-        ? `Input${inputRef.number}[${inputRef.tokenIndex}]`
-        : `Input${inputRef.number}`;
-      const outputs = formatOutputs(activation.outputs);
-      return `Move(${inputStr}) → ${outputs}`;
-    }
-    case 'Copy': {
-      const inputRef = activation.input;
-      const inputStr = inputRef.tokenIndex !== undefined 
-        ? `Input${inputRef.number}[${inputRef.tokenIndex}]`
-        : `Input${inputRef.number}`;
-      const outputs = formatOutputs(activation.outputs);
-      return `Copy(${inputStr}) → ${outputs}`;
-    }
-    case 'Clear':
-      return 'Clear() → All outputs';
-    case 'ConsumeInput': {
-      const inputRef = activation.input;
-      const inputStr = inputRef.tokenIndex !== undefined 
-        ? `Input${inputRef.number}[${inputRef.tokenIndex}]`
-        : `Input${inputRef.number}`;
-      return `ConsumeInput(${inputStr}) → (no output)`;
-    }
-    case 'Arithmetic':
-      return `Arithmetic(${activation.operator})`;
-    case 'SendOverNetwork': {
-      const inputRef = activation.input;
-      const inputStr = inputRef.tokenIndex !== undefined 
-        ? `Input${inputRef.number}[${inputRef.tokenIndex}]`
-        : `Input${inputRef.number}`;
-      return `SendOverNetwork(${inputStr}) → ${activation.targetNet}/${activation.targetPlace}`;
-    }
-    default:
-      return type;
+
+  const formatted = places.map(p => 
+    `${p.name}(${p.type})[${p.tokens.map(formatToken).join(', ')}]`
+  );
+
+  logMessage(logs, tick, 'info', 'state', label);
+  for (let i = 0; i < formatted.length; i += 3) {
+    logMessage(logs, tick, 'info', 'state', '  ' + formatted.slice(i, i + 3).join(', '));
   }
 }
 
-/**
- * Format condition and activations for transition log
- */
-function formatConditionAndActivations(guard: any, inputPlaceIds: string[], edges: ArcData[]): string {
-  const conditionText = guard.condition?.text || 'true';
-  const activationTexts = (guard.activations || [])
-    .map((a: any) => formatActivationDisplay(a, inputPlaceIds, edges))
-    .join(', ');
-  
-  return `${conditionText} => ${activationTexts}`;
+function formatGuardSummary(guard: Guard): string {
+  const condition = guard.condition?.text || 'true';
+  const activations = guard.activations.map(a => a.type).join(', ');
+  return `${condition} => ${activations}`;
 }
+
+// ============================================================================
+// Net Structure Dump (for logging)
+// ============================================================================
 
 /**
  * Generate a net structure dump for logging
@@ -919,45 +811,45 @@ function formatConditionAndActivations(guard: any, inputPlaceIds: string[], edge
 export function generateNetStructureDump(
   places: PlaceData[],
   transitions: TransitionData[],
-  edges?: ArcData[]
+  _edges?: ArcData[]
 ): string[] {
   const lines: string[] = [];
-  const edgeArray = edges || [];
+
+  const formatToken = (t: Token): string => {
+    if (t.type === 'car') {
+      const car = t.value as any;
+      const types = [];
+      if (car.isBus) types.push('Bus');
+      if (car.isTaxi) types.push('Taxi');
+      if (car.isPriority) types.push('Priority');
+      return `Car(${car.model}, ${types.join('|') || 'Regular'} -> [${car.targets.join(',')}])`;
+    }
+    return String(t.value);
+  };
 
   lines.push('========== NET STRUCTURE ==========');
 
   // Places section
   lines.push('PLACES:');
-  places.forEach((place) => {
-    const initialTokens =
-      place.initialTokens.length === 0
-        ? '[]'
-        : `[${formatTokens(place.initialTokens)}]`;
+  places.forEach(place => {
+    const initialTokens = place.initialTokens.length === 0
+      ? '[]'
+      : `[${place.initialTokens.map(formatToken).join(', ')}]`;
     lines.push(`  ${place.name}(${place.type})${initialTokens}`);
   });
 
   // Transitions section
   lines.push('TRANSITIONS:');
-  transitions.forEach((transition) => {
+  transitions.forEach(transition => {
     const tagsStr = transition.tags.length > 0 ? `[${transition.tags.join(', ')}]` : '';
     
-    // Get input place IDs for this transition
-    const inputArcs = edgeArray
-      .filter(e => e.target === transition.id && e.targetType === 'transition')
-      .sort((a, b) => a.priority - b.priority);
-    const inputPlaceIds = inputArcs.map(a => a.source);
-    
     if (transition.guards.length === 1) {
-      // Single guard: inline format
       const guard = transition.guards[0];
-      const guardInfo = formatConditionAndActivations(guard, inputPlaceIds, edgeArray);
-      lines.push(`  ${transition.name}${tagsStr} : ${guardInfo}`);
+      lines.push(`  ${transition.name}${tagsStr} : ${formatGuardSummary(guard)}`);
     } else {
-      // Multiple guards: use bullet points
       lines.push(`  ${transition.name}${tagsStr}`);
-      transition.guards.forEach((guard) => {
-        const guardInfo = formatConditionAndActivations(guard, inputPlaceIds, edgeArray);
-        lines.push(`    • ${guardInfo}`);
+      transition.guards.forEach(guard => {
+        lines.push(`    • ${formatGuardSummary(guard)}`);
       });
     }
   });
