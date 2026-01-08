@@ -139,6 +139,9 @@ export function executeTick(input: TickInput): TickOutput {
   let pendingReady = readyFromScheduled;
 
   while (iteration++ < MAX_CASCADE_DEPTH) {
+    // Build set of pending ready transition IDs (to avoid double-scheduling)
+    const pendingReadyIds = new Set(pendingReady.map(e => e.transition.id));
+
     // 4a. CHECK: Find newly enabled transitions
     const { enabled, scheduled, logs: checkLogs } = checkAllTransitions(
       state.places,
@@ -146,6 +149,7 @@ export function executeTick(input: TickInput): TickOutput {
       state.edges,
       firedThisTick,
       scheduledTransitions,
+      pendingReadyIds,
       nextTick
     );
     logs.push(...checkLogs);
@@ -237,6 +241,7 @@ function checkAllTransitions(
   edges: ArcData[],
   firedThisTick: Set<string>,
   alreadyScheduled: ScheduledTransition[],
+  pendingReadyIds: Set<string>,
   tick: number
 ): {
   enabled: EnabledTransition[];
@@ -256,6 +261,9 @@ function checkAllTransitions(
 
     // Skip if already scheduled
     if (scheduledIds.has(transition.id)) continue;
+
+    // Skip if pending ready (about to fire this iteration)
+    if (pendingReadyIds.has(transition.id)) continue;
 
     // Check guard conditions (creates a fake empty execution list since we track separately)
     const result = checkTransition(transition, edges, places, []);
@@ -672,7 +680,7 @@ function processNetworkMessages(
     }
 
     targetPlace.count = targetPlace.tokens.length;
-    logMessage(logs, tick, 'info', 'network', `← ${msg.sourceNet}: Received ${msg.dataType} at ${msg.targetPlace}`);
+    logMessage(logs, tick, 'info', 'network', `${msg.targetPlace} received ${msg.data} from ${msg.sourceNet}`);
   }
 
   return { places: updatedPlaces, networkMessageQueue: [], logs };
