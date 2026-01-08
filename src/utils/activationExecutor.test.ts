@@ -8,6 +8,7 @@ import {
   createFloatPlace,
   createIntegerPlace,
   createCarPlace,
+  createStringPlace,
   createCar,
 } from '../__tests__/fixtures/places';
 import type {
@@ -1031,6 +1032,152 @@ describe('Activation Executor', () => {
       // Targets should remain unchanged
       const movedCar = output.tokens[0].value;
       expect(movedCar.targets).toEqual(['north', 'south']);
+    });
+  });
+
+  describe('SetCarTargets Operation', () => {
+    it('should update car targets from string token and consume both inputs', () => {
+      const carInput = createCarPlace('p1', 'CarInput', [
+        createCar('BMW', ['oldTarget1', 'oldTarget2'], {
+          number: 'XY123',
+          isTaxi: true
+        }),
+      ]);
+      const stringInput = createStringPlace('p2', 'StringInput', ['hotel1, exit2']);
+      const output = createCarPlace('p3', 'Output', []);
+
+      const activation: Activation = {
+        id: 'act-1',
+        type: 'SetCarTargets',
+        carInput: { type: 'input', number: 1, tokenIndex: 0 },
+        stringInput: { type: 'input', number: 2, tokenIndex: 0 },
+      };
+
+      runActivation(activation, [carInput, stringInput], [output]);
+
+      // Verify output car has updated targets
+      expect(output.tokens).toHaveLength(1);
+      expect(output.count).toBe(1);
+      expect(output.tokens[0].type).toBe('car');
+      const resultCar = output.tokens[0].value;
+      expect(resultCar.model).toBe('BMW');
+      expect(resultCar.number).toBe('XY123');
+      expect(resultCar.targets).toEqual(['hotel1', 'exit2']);
+
+      // Verify both inputs were consumed
+      expect(carInput.tokens).toHaveLength(0);
+      expect(carInput.count).toBe(0);
+      expect(stringInput.tokens).toHaveLength(0);
+      expect(stringInput.count).toBe(0);
+    });
+
+    it('should handle empty string by setting targets to empty array', () => {
+      const carInput = createCarPlace('p1', 'CarInput', [
+        createCar('Audi', ['oldTarget']),
+      ]);
+      const stringInput = createStringPlace('p2', 'StringInput', ['']);
+      const output = createCarPlace('p3', 'Output', []);
+
+      const activation: Activation = {
+        id: 'act-1',
+        type: 'SetCarTargets',
+        carInput: { type: 'input', number: 1, tokenIndex: 0 },
+        stringInput: { type: 'input', number: 2, tokenIndex: 0 },
+      };
+
+      runActivation(activation, [carInput, stringInput], [output]);
+
+      expect(output.tokens).toHaveLength(1);
+      const resultCar = output.tokens[0].value;
+      expect(resultCar.targets).toEqual([]);
+    });
+
+    it('should work with multiple outputs (clone to each)', () => {
+      const carInput = createCarPlace('p1', 'CarInput', [
+        createCar('Mercedes', []),
+      ]);
+      const stringInput = createStringPlace('p2', 'StringInput', ['destination1, destination2']);
+      const output1 = createCarPlace('p3', 'Output1', []);
+      const output2 = createCarPlace('p4', 'Output2', []);
+
+      const activation: Activation = {
+        id: 'act-1',
+        type: 'SetCarTargets',
+        carInput: { type: 'input', number: 1, tokenIndex: 0 },
+        stringInput: { type: 'input', number: 2, tokenIndex: 0 },
+      };
+
+      runActivation(activation, [carInput, stringInput], [output1, output2]);
+
+      // Both outputs should have the modified car
+      expect(output1.tokens).toHaveLength(1);
+      expect(output2.tokens).toHaveLength(1);
+      expect(output1.tokens[0].value.targets).toEqual(['destination1', 'destination2']);
+      expect(output2.tokens[0].value.targets).toEqual(['destination1', 'destination2']);
+
+      // Verify they're different objects (clones)
+      expect(output1.tokens[0]).not.toBe(output2.tokens[0]);
+    });
+
+    it('should work with selected outputs', () => {
+      const carInput = createCarPlace('p1', 'CarInput', [
+        createCar('Tesla', []),
+      ]);
+      const stringInput = createStringPlace('p2', 'StringInput', ['charging_station']);
+      const output1 = createCarPlace('p3', 'Output1', []);
+      const output2 = createCarPlace('p4', 'Output2', []);
+
+      const activation: Activation = {
+        id: 'act-1',
+        type: 'SetCarTargets',
+        carInput: { type: 'input', number: 1, tokenIndex: 0 },
+        stringInput: { type: 'input', number: 2, tokenIndex: 0 },
+        outputs: [2], // Only output to Output2
+      };
+
+      runActivation(activation, [carInput, stringInput], [output1, output2]);
+
+      // Only output2 should have the car
+      expect(output1.tokens).toHaveLength(0);
+      expect(output2.tokens).toHaveLength(1);
+      expect(output2.tokens[0].value.targets).toEqual(['charging_station']);
+    });
+
+    it('should trim whitespace from targets', () => {
+      const carInput = createCarPlace('p1', 'CarInput', [createCar('VW', [])]);
+      const stringInput = createStringPlace('p2', 'StringInput', ['  target1 ,  target2  , target3  ']);
+      const output = createCarPlace('p3', 'Output', []);
+
+      const activation: Activation = {
+        id: 'act-1',
+        type: 'SetCarTargets',
+        carInput: { type: 'input', number: 1, tokenIndex: 0 },
+        stringInput: { type: 'input', number: 2, tokenIndex: 0 },
+      };
+
+      runActivation(activation, [carInput, stringInput], [output]);
+
+      expect(output.tokens[0].value.targets).toEqual(['target1', 'target2', 'target3']);
+    });
+
+    it('should work with any car type (not just taxis)', () => {
+      const carInput = createCarPlace('p1', 'CarInput', [
+        createCar('RegularCar', [], { isBus: false, isTaxi: false }),
+      ]);
+      const stringInput = createStringPlace('p2', 'StringInput', ['destination']);
+      const output = createCarPlace('p3', 'Output', []);
+
+      const activation: Activation = {
+        id: 'act-1',
+        type: 'SetCarTargets',
+        carInput: { type: 'input', number: 1, tokenIndex: 0 },
+        stringInput: { type: 'input', number: 2, tokenIndex: 0 },
+      };
+
+      runActivation(activation, [carInput, stringInput], [output]);
+
+      expect(output.tokens).toHaveLength(1);
+      expect(output.tokens[0].value.targets).toEqual(['destination']);
     });
   });
 });

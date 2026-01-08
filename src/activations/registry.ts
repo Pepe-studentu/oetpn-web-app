@@ -15,6 +15,7 @@ import {
   executeMultiply,
   executeClear,
   executeSendOverNetwork,
+  executeSetCarTargets,
 } from './executors';
 
 /**
@@ -121,6 +122,19 @@ export const activationRegistry: ActivationRegistry = {
     ],
     execute: executeSendOverNetwork,
     infoMessage: 'Sends tokens to another browser tab via BroadcastChannel',
+  },
+
+  SetCarTargets: {
+    label: 'SetCarTargets',
+    category: 'special',
+    consumesInput: true,
+    fields: [
+      { name: 'carInput', type: 'inputRef', required: true, showTokenIndex: true, placeTypeFilter: 'car' },
+      { name: 'stringInput', type: 'inputRef', required: true, showTokenIndex: true, placeTypeFilter: 'string' },
+      { name: 'outputs', type: 'outputList' },
+    ],
+    execute: executeSetCarTargets,
+    infoMessage: 'Takes car token and string token (comma-separated targets), outputs car with updated targets',
   },
 };
 

@@ -9,6 +9,7 @@ import type {
   ArithmeticActivation,
   SendOverNetworkActivation,
   ConsumeInputActivation,
+  SetCarTargetsActivation,
 } from '../../models/guards';
 import { activationRegistry } from '../../activations';
 import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
@@ -43,6 +44,11 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     (p) => p.placeType === 'integer' || p.placeType === 'float'
   );
   const hasNumericInputs = numericInputs.length > 0;
+
+  // Check for car and string input places
+  const carInputs = inputPlaces.filter((p) => p.placeType === 'car');
+  const stringInputs = inputPlaces.filter((p) => p.placeType === 'string');
+
   // Initialize form state from activation or defaults
   const [type, setType] = useState<ActivationType>(
     activation?.type || 'Move'
@@ -55,7 +61,23 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
       : { type: 'input', number: 1, tokenIndex: 0 }
   );
 
-  // Output selection state for Move/Copy/Arithmetic (empty string = default behavior)
+  // SetCarTargets state
+  const [carInput, setCarInput] = useState<InputReference>(
+    activation && activation.type === 'SetCarTargets'
+      ? activation.carInput
+      : carInputs.length > 0
+      ? { type: 'input', number: carInputs[0].number, tokenIndex: 0 }
+      : { type: 'input', number: 1, tokenIndex: 0 }
+  );
+  const [stringInput, setStringInput] = useState<InputReference>(
+    activation && activation.type === 'SetCarTargets'
+      ? activation.stringInput
+      : stringInputs.length > 0
+      ? { type: 'input', number: stringInputs[0].number, tokenIndex: 0 }
+      : { type: 'input', number: 1, tokenIndex: 0 }
+  );
+
+  // Output selection state for Move/Copy/Arithmetic/SetCarTargets (empty string = default behavior)
   const [outputsText, setOutputsText] = useState<string>(() => {
     if (activation) {
       if (activation.type === 'Move' || activation.type === 'Copy') {
@@ -64,6 +86,10 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
       }
       if (activation.type === 'Add' || activation.type === 'Sub' || activation.type === 'Multiply') {
         const outputs = (activation as ArithmeticActivation).outputs;
+        return outputs ? outputs.join(', ') : '';
+      }
+      if (activation.type === 'SetCarTargets') {
+        const outputs = (activation as SetCarTargetsActivation).outputs;
         return outputs ? outputs.join(', ') : '';
       }
     }
@@ -143,9 +169,9 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
   const handleSave = (): boolean => {
     const newErrors: string[] = [];
 
-    // Parse outputs for Move/Copy/Arithmetic
+    // Parse outputs for Move/Copy/Arithmetic/SetCarTargets
     let parsedOutputs: number[] | undefined = undefined;
-    const supportsOutputs = type === 'Move' || type === 'Copy' || type === 'Add' || type === 'Sub' || type === 'Multiply';
+    const supportsOutputs = type === 'Move' || type === 'Copy' || type === 'Add' || type === 'Sub' || type === 'Multiply' || type === 'SetCarTargets';
     if (supportsOutputs && outputsText.trim() !== '') {
       const parts = outputsText.split(',').map((s) => s.trim()).filter((s) => s !== '');
       parsedOutputs = [];
@@ -167,6 +193,25 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     if (type === 'Move' || type === 'Copy' || type === 'ConsumeInput') {
       if (input.number < 1 || input.number > inputCount) {
         newErrors.push(`Input number must be between 1 and ${inputCount}`);
+      }
+    }
+
+    if (type === 'SetCarTargets') {
+      if (carInput.number < 1 || carInput.number > inputCount) {
+        newErrors.push(`Car input number must be between 1 and ${inputCount}`);
+      }
+      if (stringInput.number < 1 || stringInput.number > inputCount) {
+        newErrors.push(`String input number must be between 1 and ${inputCount}`);
+      }
+      // Check that car input is actually a car place
+      const carPlace = inputPlaces.find((p) => p.number === carInput.number);
+      if (carPlace && carPlace.placeType !== 'car') {
+        newErrors.push(`Car input must be a car-type place, got ${carPlace.placeType}`);
+      }
+      // Check that string input is actually a string place
+      const stringPlace = inputPlaces.find((p) => p.number === stringInput.number);
+      if (stringPlace && stringPlace.placeType !== 'string') {
+        newErrors.push(`String input must be a string-type place, got ${stringPlace.placeType}`);
       }
     }
 
@@ -280,6 +325,16 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           input,
         } as ConsumeInputActivation;
         break;
+
+      case 'SetCarTargets':
+        newActivation = {
+          id,
+          type: 'SetCarTargets',
+          carInput,
+          stringInput,
+          outputs: parsedOutputs,
+        } as SetCarTargetsActivation;
+        break;
     }
 
     onSave(newActivation);
@@ -289,9 +344,9 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
   const handleSaveAsCopy = (): boolean => {
     const newErrors: string[] = [];
 
-    // Parse outputs for Move/Copy/Arithmetic
+    // Parse outputs for Move/Copy/Arithmetic/SetCarTargets
     let parsedOutputs: number[] | undefined = undefined;
-    const supportsOutputs = type === 'Move' || type === 'Copy' || type === 'Add' || type === 'Sub' || type === 'Multiply';
+    const supportsOutputs = type === 'Move' || type === 'Copy' || type === 'Add' || type === 'Sub' || type === 'Multiply' || type === 'SetCarTargets';
     if (supportsOutputs && outputsText.trim() !== '') {
       const parts = outputsText.split(',').map((s) => s.trim()).filter((s) => s !== '');
       parsedOutputs = [];
@@ -312,6 +367,25 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     if (type === 'Move' || type === 'Copy' || type === 'ConsumeInput') {
       if (input.number < 1 || input.number > inputCount) {
         newErrors.push(`Input number must be between 1 and ${inputCount}`);
+      }
+    }
+
+    if (type === 'SetCarTargets') {
+      if (carInput.number < 1 || carInput.number > inputCount) {
+        newErrors.push(`Car input number must be between 1 and ${inputCount}`);
+      }
+      if (stringInput.number < 1 || stringInput.number > inputCount) {
+        newErrors.push(`String input number must be between 1 and ${inputCount}`);
+      }
+      // Check that car input is actually a car place
+      const carPlace = inputPlaces.find((p) => p.number === carInput.number);
+      if (carPlace && carPlace.placeType !== 'car') {
+        newErrors.push(`Car input must be a car-type place, got ${carPlace.placeType}`);
+      }
+      // Check that string input is actually a string place
+      const stringPlace = inputPlaces.find((p) => p.number === stringInput.number);
+      if (stringPlace && stringPlace.placeType !== 'string') {
+        newErrors.push(`String input must be a string-type place, got ${stringPlace.placeType}`);
       }
     }
 
@@ -425,6 +499,16 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           input,
         } as ConsumeInputActivation;
         break;
+
+      case 'SetCarTargets':
+        newActivation = {
+          id,
+          type: 'SetCarTargets',
+          carInput,
+          stringInput,
+          outputs: parsedOutputs,
+        } as SetCarTargetsActivation;
+        break;
     }
 
     if (onSaveAsCopy) {
@@ -447,6 +531,10 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           {Object.entries(activationRegistry).map(([activationType, reg]) => {
             // Skip numeric-only operations if no numeric inputs
             if (reg.requiresNumericInputs && !hasNumericInputs) {
+              return null;
+            }
+            // Skip SetCarTargets if no car or string inputs
+            if (activationType === 'SetCarTargets' && (carInputs.length === 0 || stringInputs.length === 0)) {
               return null;
             }
             return (
@@ -598,6 +686,55 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
         </>
       )}
 
+      {/* SetCarTargets Fields */}
+      {type === 'SetCarTargets' && (
+        <>
+          <div className="form-field">
+            <label>Car Input (car-type place):</label>
+            <InputSelector
+              inputRef={carInput}
+              onChange={setCarInput}
+              inputCount={inputCount}
+              showTokenIndex={true}
+              requireTokenIndex={false}
+              allowedInputNumbers={carInputs.map((p) => p.number)}
+              inputPlaces={inputPlaces}
+            />
+          </div>
+
+          <div className="form-field">
+            <label>String Input (comma-separated targets):</label>
+            <InputSelector
+              inputRef={stringInput}
+              onChange={setStringInput}
+              inputCount={inputCount}
+              showTokenIndex={true}
+              requireTokenIndex={false}
+              allowedInputNumbers={stringInputs.map((p) => p.number)}
+              inputPlaces={inputPlaces}
+            />
+          </div>
+
+          {outputCount > 0 && (
+            <div className="form-field">
+              <label htmlFor="outputs-selection">Outputs (optional):</label>
+              <input
+                id="outputs-selection"
+                type="text"
+                value={outputsText}
+                onChange={(e) => setOutputsText(e.target.value)}
+                placeholder="e.g., 1, 3 (empty = all)"
+              />
+            </div>
+          )}
+
+          <div className="info-message">
+            SetCarTargets takes a car token and a string token (e.g., "hotel1, exit2"),
+            then outputs the car with updated targets array. Both inputs are consumed.
+          </div>
+        </>
+      )}
+
       {/* Output info */}
       <div className="info-message">
         {type === 'Clear'
@@ -606,6 +743,10 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           ? 'Outputs to: None (tokens are consumed from input, no output)'
           : type === 'SendOverNetwork'
           ? 'Outputs to: Network (tokens consumed locally)'
+          : type === 'SetCarTargets'
+          ? outputsText.trim() !== ''
+            ? `Outputs to: ${outputsText} (specified outputs only)`
+            : 'Outputs to: All output places'
           : (type === 'Add' || type === 'Sub' || type === 'Multiply')
           ? outputsText.trim() !== ''
             ? `Outputs to: ${outputsText} (specified outputs only)`

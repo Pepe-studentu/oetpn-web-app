@@ -14,6 +14,7 @@ export type {
   ArithmeticActivation,
   SendOverNetworkActivation,
   ConsumeInputActivation,
+  SetCarTargetsActivation,
   InputReference,
   BaseActivation,
   ExecutionContext,
@@ -55,4 +56,5 @@ export {
   executeMultiply,
   executeClear,
   executeSendOverNetwork,
+  executeSetCarTargets,
 } from './executors';

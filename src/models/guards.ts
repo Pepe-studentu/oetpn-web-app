@@ -21,6 +21,7 @@ export type {
   ArithmeticActivation,
   SendOverNetworkActivation,
   ConsumeInputActivation,
+  SetCarTargetsActivation,
   InputReference,
   BaseActivation,
 } from '../activations';

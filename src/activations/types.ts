@@ -121,6 +121,16 @@ export interface ConsumeInputActivation extends BaseActivation {
 }
 
 /**
+ * SetCarTargets Activation: Takes car token and string token, updates car's targets
+ */
+export interface SetCarTargetsActivation extends BaseActivation {
+  type: 'SetCarTargets';
+  carInput: InputReference; // Car place (preferably taxi, but any car works)
+  stringInput: InputReference; // String place with comma-separated targets
+  outputs?: number[]; // Optional: 1-based output numbers (undefined = all outputs)
+}
+
+/**
  * Union of all activation types
  */
 export type Activation =
@@ -129,7 +139,8 @@ export type Activation =
   | ClearActivation
   | ArithmeticActivation
   | SendOverNetworkActivation
-  | ConsumeInputActivation;
+  | ConsumeInputActivation
+  | SetCarTargetsActivation;
 
 /**
  * All activation type strings
@@ -161,6 +172,8 @@ export type ExecutorFn = (
 export type FieldDefinition =
   | { name: 'input'; type: 'inputRef'; required: boolean; showTokenIndex: boolean }
   | { name: 'inputs'; type: 'inputRefList'; minCount: number }
+  | { name: 'carInput'; type: 'inputRef'; required: boolean; showTokenIndex: boolean; placeTypeFilter: 'car' }
+  | { name: 'stringInput'; type: 'inputRef'; required: boolean; showTokenIndex: boolean; placeTypeFilter: 'string' }
   | { name: 'outputs'; type: 'outputList' }
   | { name: 'count'; type: 'number'; label: string; required: boolean }
   | { name: 'targetNet'; type: 'string'; label: string; placeholder: string; required: boolean }

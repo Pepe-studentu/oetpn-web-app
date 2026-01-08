@@ -397,6 +397,27 @@ function getConsumedTokens(
       const indices = resolveTokenIndices(inputRef, place);
       result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
     }
+  } else if (type === 'SetCarTargets') {
+    // SetCarTargets consumes both carInput and stringInput
+    const setCarTargets = activation as any;
+
+    // Consume car input
+    const carInputRef: InputReference = setCarTargets.carInput;
+    const carInputIndex = carInputRef.number - 1;
+    if (carInputIndex >= 0 && carInputIndex < inputs.length) {
+      const place = inputs[carInputIndex];
+      const indices = resolveTokenIndices(carInputRef, place);
+      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
+    }
+
+    // Consume string input
+    const stringInputRef: InputReference = setCarTargets.stringInput;
+    const stringInputIndex = stringInputRef.number - 1;
+    if (stringInputIndex >= 0 && stringInputIndex < inputs.length) {
+      const place = inputs[stringInputIndex];
+      const indices = resolveTokenIndices(stringInputRef, place);
+      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
+    }
   }
   // Copy and Clear do NOT consume tokens
 
