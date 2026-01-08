@@ -124,6 +124,12 @@ const GuardsList: React.FC<GuardsListProps> = ({
     setEditingGuardId(null);
   };
 
+  const handleSaveAsCopy = (guard: Guard) => {
+    // Append the new guard (copy) to the list
+    onChange([...guards, guard]);
+    setEditingGuardId(null);
+  };
+
   const handleCancelEdit = () => {
     setEditingGuardId(null);
   };
@@ -271,6 +277,7 @@ const GuardsList: React.FC<GuardsListProps> = ({
         <GuardEditor
           guard={editingGuard}
           onSave={editingGuard ? handleSaveEdit : handleSaveNew}
+          onSaveAsCopy={editingGuard ? handleSaveAsCopy : undefined}
           onCancel={editingGuard ? handleCancelEdit : handleCancelNew}
           inputCount={inputCount}
           outputCount={outputCount}

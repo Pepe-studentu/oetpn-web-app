@@ -9,6 +9,7 @@ import './GuardEditor.css';
 interface GuardEditorProps {
   guard: Guard | null;
   onSave: (guard: Guard) => void;
+  onSaveAsCopy?: (guard: Guard) => void;
   onCancel: () => void;
   inputCount: number;
   outputCount: number;
@@ -24,6 +25,7 @@ function createNewGuard(inputCount: number): Guard {
 const GuardEditor: React.FC<GuardEditorProps> = ({
   guard,
   onSave,
+  onSaveAsCopy,
   onCancel,
   inputCount,
   outputCount,
@@ -103,6 +105,39 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
     setPendingSave(true);
   };
 
+  const handleSaveAsCopy = () => {
+    // Try to save any open activation (validates it)
+    if (activationsListRef.current) {
+      const activationSaved = activationsListRef.current.saveOpenActivation();
+      if (!activationSaved) {
+        // Activation has validation errors, don't proceed
+        return;
+      }
+    }
+
+    // Validate guard
+    const conditionValid =
+      editedGuard.condition.ast !== null &&
+      editedGuard.condition.text.trim() !== '';
+    const activationsValid = editedGuard.activations.length > 0;
+
+    if (conditionValid && activationsValid && onSaveAsCopy) {
+      // Create a copy with a new ID
+      const guardCopy: Guard = {
+        ...editedGuard,
+        id: `guard-${Date.now()}-${Math.random()}`,
+      };
+      onSaveAsCopy(guardCopy);
+    } else {
+      // Show error to user
+      const errors: string[] = [];
+      if (!conditionValid) errors.push('• Condition is empty or invalid');
+      if (!activationsValid) errors.push('• At least one activation is required');
+
+      alert('Cannot save guard:\n\n' + errors.join('\n'));
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       onCancel();
@@ -166,6 +201,15 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
           <button type="button" className="cancel-btn" onClick={onCancel}>
             Cancel
           </button>
+          {guard && onSaveAsCopy && (
+            <button
+              type="button"
+              className="save-copy-btn"
+              onClick={handleSaveAsCopy}
+            >
+              Save a Copy
+            </button>
+          )}
           <button
             type="button"
             className="save-btn"

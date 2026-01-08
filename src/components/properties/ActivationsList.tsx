@@ -177,6 +177,12 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
     }
   };
 
+  const handleSaveAsCopy = (activation: Activation) => {
+    // Append the new activation (copy) to the list
+    onChange([...activations, activation]);
+    setEditingIndex(null);
+  };
+
   const handleCancelEdit = () => {
     setEditingIndex(null);
   };
@@ -238,6 +244,7 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
                   ref={editingIndex !== null ? activationBuilderRef : null}
                   activation={activation}
                   onSave={handleSaveEdit}
+                  onSaveAsCopy={handleSaveAsCopy}
                   onCancel={handleCancelEdit}
                   inputCount={inputCount}
                   outputCount={outputCount}

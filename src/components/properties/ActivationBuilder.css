@@ -14,26 +14,36 @@
   font-weight: 600;
 }
 
+
 .form-field {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 20px;
 }
 
 .form-field label {
+  flex: 0 0 160px;
   font-weight: 500;
-  font-size: 14px;
+}
+
+.form-field > select,
+.form-field > input[type="text"],
+.form-field > .input-selector {
+  flex: 1;
 }
 
 .form-field select,
+.form-field input[type="text"],
 .form-field input[type="number"] {
-  padding: 6px 10px;
+  padding: 8px 12px;
   border: 1px solid #ccc;
   border-radius: 4px;
   font-size: 13px;
+  min-width: 0;
 }
 
 .form-field select:focus,
+.form-field input[type="text"]:focus,
 .form-field input[type="number"]:focus {
   outline: none;
   border-color: #4a90e2;
@@ -133,6 +143,7 @@
 }
 
 .cancel-btn,
+.save-copy-btn,
 .save-btn {
   padding: 8px 16px;
   border: none;
@@ -149,6 +160,15 @@
 
 .cancel-btn:hover {
   background-color: #5a6268;
+}
+
+.save-copy-btn {
+  background-color: #17a2b8;
+  color: white;
+}
+
+.save-copy-btn:hover {
+  background-color: #138496;
 }
 
 .save-btn {

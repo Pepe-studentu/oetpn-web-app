@@ -1,24 +1,26 @@
 .input-selector {
   display: flex;
-  gap: 8px;
   align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.input-selector .input-number-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.input-selector .token-index-select {
+  flex: 0 0 110px;
 }
 
 .input-number-select,
 .token-index-select {
-  padding: 4px 8px;
+  padding: 8px 12px;
   border: 1px solid #ccc;
   border-radius: 4px;
   background-color: white;
   font-size: 13px;
-}
-
-.input-number-select {
-  min-width: 80px;
-}
-
-.token-index-select {
-  min-width: 100px;
 }
 
 .input-number-select:focus,

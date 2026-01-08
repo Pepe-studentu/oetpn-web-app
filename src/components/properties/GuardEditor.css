@@ -128,6 +128,7 @@
 }
 
 .guard-editor-footer .cancel-btn,
+.guard-editor-footer .save-copy-btn,
 .guard-editor-footer .save-btn {
   padding: 10px 20px;
   border: none;
@@ -144,6 +145,15 @@
 
 .guard-editor-footer .cancel-btn:hover {
   background-color: #5a6268;
+}
+
+.guard-editor-footer .save-copy-btn {
+  background-color: #17a2b8;
+  color: white;
+}
+
+.guard-editor-footer .save-copy-btn:hover {
+  background-color: #138496;
 }
 
 .guard-editor-footer .save-btn {
