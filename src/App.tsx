@@ -39,6 +39,7 @@ function App() {
   const [netId, setNetId] = useState<string>('');
   const [netName, setNetName] = useState<string>('Untitled Net');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [anchorNodeId, setAnchorNodeId] = useState<string | null>(null);
 
   // RNG state for randomizing places
   const [useNetIdAsSeed, setUseNetIdAsSeed] = useState(false);
@@ -440,6 +441,7 @@ function App() {
               onEdgeSelect={handleEdgeSelect}
               onNodesUpdate={handleNodesUpdate}
               onEdgesUpdate={handleEdgesUpdate}
+              onAnchorChange={setAnchorNodeId}
               highlightData={validPrediction}
               isPlaying={simulator.isPlaying}
             />
@@ -451,6 +453,8 @@ function App() {
               edges={edges}
               onUpdateNode={handleUpdateNode}
               onUpdateEdge={handleUpdateEdge}
+              anchorNodeId={anchorNodeId}
+              onSetAnchorNode={(nodeId) => canvasRef.current?.setAnchorNodeId(nodeId)}
             />
           </div>
         </div>

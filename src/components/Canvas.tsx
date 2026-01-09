@@ -50,6 +50,8 @@ export interface CanvasRef {
   canRedo: boolean;
   clearHistory: () => void;
   loadNet: (nodes: Node[], edges: Edge[]) => void;
+  getAnchorNodeId: () => string | null;
+  setAnchorNodeId: (nodeId: string | null) => void;
 }
 
 interface CanvasProps {
@@ -57,12 +59,13 @@ interface CanvasProps {
   onEdgeSelect?: (edgeId: string | null) => void;
   onNodesUpdate?: (nodes: Node[]) => void;
   onEdgesUpdate?: (edges: Edge[]) => void;
+  onAnchorChange?: (anchorNodeId: string | null) => void;
   highlightData?: PredictionState | null;
   isPlaying?: boolean;
 }
 
 const Canvas = forwardRef<CanvasRef, CanvasProps>(
-  ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate, highlightData, isPlaying = false }, ref) => {
+  ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate, onAnchorChange, highlightData, isPlaying = false }, ref) => {
   // History management
   const {
     state: historyState,
@@ -83,6 +86,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
   const [addMode, setAddMode] = useState<'place' | 'transition' | null>(null);
   const [connectionMode, setConnectionMode] = useState(false);
   const [sourceNodeId, setSourceNodeId] = useState<string | null>(null);
+  const [anchorNodeId, setAnchorNodeId] = useState<string | null>(null);
   const [clipboard, setClipboard] = useState<{ nodes: Node[]; edges: Edge[] }>({
     nodes: [],
     edges: [],
@@ -95,6 +99,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
   const dragStartPosition = useRef<{ x: number; y: number } | null>(null);
   const dragNodeIdRef = useRef<string | null>(null);
   const shouldSaveDragHistoryRef = useRef(false);
+  const previousSelectionSizeRef = useRef<number>(0);
 
   // History-aware setters
   const setNodesWithHistory = useCallback((newNodes: Node[] | ((prev: Node[]) => Node[])) => {
@@ -152,6 +157,11 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     onEdgesUpdate?.(edges);
   }, [edges, onEdgesUpdate]);
 
+  // Notify parent when anchor changes
+  useEffect(() => {
+    onAnchorChange?.(anchorNodeId);
+  }, [anchorNodeId, onAnchorChange]);
+
   // Sync React Flow's selection to App's selectedElement
   useEffect(() => {
     const selectedNodes = nodes.filter((n) => n.selected);
@@ -177,14 +187,14 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
       setNodesWithHistory((nds) =>
         nds.map((node) => {
           if (node.id !== nodeId) return node;
-          
+
           const newData = { ...node.data, ...data };
-          
+
           // Sync count with tokens.length for place nodes
           if (node.type === 'place' && 'tokens' in newData) {
             (newData as PlaceData).count = (newData as PlaceData).tokens.length;
           }
-          
+
           return { ...node, data: newData };
         })
       );
@@ -203,16 +213,16 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
       setNodesWithHistory((nds) =>
         nds.map((node) => {
           if (node.type !== 'place') return node;
-          
+
           const newPlaceData = places.find((p) => p.id === node.id);
           if (!newPlaceData) return node;
-          
+
           // Ensure count is synced with tokens
           const data = {
             ...newPlaceData,
             count: newPlaceData.tokens.length,
           };
-          
+
           return { ...node, data };
         })
       );
@@ -233,7 +243,9 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
       // Initialize history with loaded state
       updateHistory({ nodes: newNodes, edges: newEdges });
     },
-  }), [nodes, edges, setNodesWithHistory, setEdgesWithHistory, undo, redo, canUndo, canRedo, clearHistory, setNodes, setEdges, updateHistory]);
+    getAnchorNodeId: () => anchorNodeId,
+    setAnchorNodeId: (nodeId: string | null) => setAnchorNodeId(nodeId),
+  }), [nodes, edges, setNodesWithHistory, setEdgesWithHistory, undo, redo, canUndo, canRedo, clearHistory, setNodes, setEdges, updateHistory, anchorNodeId]);
 
   // Helper: Increment name for copy/paste (P_a1 -> P_a2, P_a -> P_a1)
   const incrementName = useCallback((name: string): string => {
@@ -327,6 +339,140 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     );
   }, [clipboard, nodes, incrementName, setBothWithHistory, onNodeSelect]);
 
+  // Auto-manage anchor: set default (rightmost) when selection changes
+  useEffect(() => {
+    const selectedNodes = nodes.filter(n => n.selected);
+    const currentSelectionSize = selectedNodes.length;
+
+    // Clear anchor if selection drops below 2
+    if (currentSelectionSize < 2) {
+      if (anchorNodeId !== null) {
+        setAnchorNodeId(null);
+      }
+      previousSelectionSizeRef.current = currentSelectionSize;
+      return;
+    }
+
+    // Only recalculate anchor if:
+    // 1. Selection size increased (new elements added)
+    // 2. No anchor is set yet
+    // 3. Current anchor is no longer in selection
+    const selectionSizeIncreased = currentSelectionSize > previousSelectionSizeRef.current;
+
+    if (selectionSizeIncreased || !anchorNodeId || !selectedNodes.find(n => n.id === anchorNodeId)) {
+      const rightmost = selectedNodes.reduce((rightmost, node) =>
+        node.position.x > rightmost.position.x ? node : rightmost
+      , selectedNodes[0]);
+      setAnchorNodeId(rightmost.id);
+    }
+
+    previousSelectionSizeRef.current = currentSelectionSize;
+  }, [nodes, anchorNodeId]);
+
+  // Helper: Get anchor node for selection rotation/flip
+  const getAnchorNode = useCallback((): Node | null => {
+    const selectedNodes = nodes.filter(n => n.selected);
+
+    // No selection at all
+    if (selectedNodes.length === 0) {
+      return null;
+    }
+
+    // Single element: use itself as anchor
+    if (selectedNodes.length === 1) {
+      return selectedNodes[0];
+    }
+
+    // Multiple elements: use anchorNodeId
+    if (!anchorNodeId) {
+      return null;
+    }
+
+    // Return the node matching anchor ID (or null if not found)
+    const anchor = selectedNodes.find(n => n.id === anchorNodeId) || null;
+
+    // Log anchor info for debugging
+    if (anchor) {
+      console.log(`[Anchor] Node: ${anchor.data.name}, Position: (${anchor.position.x.toFixed(1)}, ${anchor.position.y.toFixed(1)})`);
+    }
+
+    return anchor;
+  }, [nodes, anchorNodeId]);
+
+  // Helper: Rotate selection around anchor by specified angle (in degrees)
+  const rotateSelectionAroundAnchor = useCallback((angleDeg: number) => {
+    const anchor = getAnchorNode();
+    if (!anchor) return; // No anchor available
+
+    const angleRad = (angleDeg * Math.PI) / 180;
+    const cos = Math.cos(angleRad);
+    const sin = Math.sin(angleRad);
+
+    setNodesWithHistory((nds) =>
+      nds.map((node) => {
+        if (!node.selected) return node;
+
+        // Calculate position relative to anchor
+        const relX = node.position.x - anchor.position.x;
+        const relY = node.position.y - anchor.position.y;
+
+        // Apply rotation matrix
+        const newRelX = relX * cos - relY * sin;
+        const newRelY = relX * sin + relY * cos;
+
+        // Convert back to absolute position
+        const newPosition = {
+          x: anchor.position.x + newRelX,
+          y: anchor.position.y + newRelY,
+        };
+
+        // Also rotate transitions
+        if (node.type === 'transition') {
+          const currentRotation = (node.data as TransitionData).rotation || 0;
+          const newRotation = (currentRotation + angleDeg + 360) % 360;
+
+          return {
+            ...node,
+            position: newPosition,
+            data: {
+              ...node.data,
+              rotation: newRotation,
+            },
+          };
+        }
+
+        return {
+          ...node,
+          position: newPosition,
+        };
+      })
+    );
+  }, [getAnchorNode, setNodesWithHistory]);
+
+  // Helper: Flip selection horizontally around anchor
+  const flipSelectionAroundAnchor = useCallback(() => {
+    const anchor = getAnchorNode();
+    if (!anchor) return; // No anchor available
+
+    setNodesWithHistory((nds) =>
+      nds.map((node) => {
+        if (!node.selected) return node;
+
+        // Mirror x coordinate around anchor's x
+        const relX = node.position.x - anchor.position.x;
+        const newX = anchor.position.x - relX;
+
+        return {
+          ...node,
+          position: {
+            x: newX,
+            y: node.position.y, // Y stays the same
+          },
+        };
+      })
+    );
+  }, [getAnchorNode, setNodesWithHistory]);
+
   // Add a new place node
   const handleAddPlace = useCallback(
     (event: React.MouseEvent) => {
@@ -350,6 +496,8 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
           initialTokens: [],
           isConstant: false,
           count: 0,
+          isRandom: false,
+          randomizerConfig: null,
         },
       };
 
@@ -433,7 +581,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         return;
       }
 
-      // Mode toggles (P, T, C)
+      // Mode toggles (P, T, C, A)
       if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey) {
         setAddMode(addMode === 'place' ? null : 'place');
         setConnectionMode(false);
@@ -459,34 +607,21 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         setCursorPosition(null);
         setIsHoveringNode(false);
       }
-      // Rotation operations
-      else if ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R')) {
-        // Ctrl+R - Rotate selected transitions
+      // Rotation and flip operations
+      else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'r' || e.key === 'R')) {
+        // Ctrl+Shift+R - Rotate selection 45° counter-clockwise around anchor
         e.preventDefault();
-
-        const selectedTransitions = nodes.filter(
-          (n) => n.selected && n.type === 'transition'
-        );
-
-        if (selectedTransitions.length > 0) {
-          setNodesWithHistory((nds) =>
-            nds.map((node) => {
-              if (node.selected && node.type === 'transition') {
-                const currentRotation = (node.data as TransitionData).rotation || 0;
-                const nextRotation = (currentRotation + 45) % 360;
-
-                return {
-                  ...node,
-                  data: {
-                    ...node.data,
-                    rotation: nextRotation,
-                  },
-                };
-              }
-              return node;
-            })
-          );
-        }
+        rotateSelectionAroundAnchor(-45);
+      }
+      else if ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R')) {
+        // Ctrl+R - Rotate selection 45° clockwise around anchor
+        e.preventDefault();
+        rotateSelectionAroundAnchor(45);
+      }
+      else if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+        // Ctrl+F - Flip selection horizontally around anchor
+        e.preventDefault();
+        flipSelectionAroundAnchor();
       }
       // Selection operations
       else if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
@@ -516,7 +651,7 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [addMode, connectionMode, edges, nodes, setNodesWithHistory, setBothWithHistory, handleCopy, handlePaste, undo, redo]);
+  }, [addMode, connectionMode, edges, nodes, setNodesWithHistory, setBothWithHistory, handleCopy, handlePaste, undo, redo, rotateSelectionAroundAnchor, flipSelectionAroundAnchor]);
 
   // Handle canvas pane click
   const handlePaneClick = useCallback((event: React.MouseEvent) => {

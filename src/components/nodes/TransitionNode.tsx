@@ -44,11 +44,11 @@ const TransitionNode = memo(({ data, selected }: NodeProps<TransitionNodeData>) 
         }}
       />
       <div className="transition-rect" />
-      <div className="transition-label" style={{ transform: `rotate(-${rotation}deg)` }}>
+      <div className="transition-label" style={{ transform: `translateX(-50%) rotate(-${rotation}deg)` }}>
         {data.name}
       </div>
       {data.delay > 0 && (
-        <div className="transition-delay" style={{ transform: `rotate(-${rotation}deg)` }}>
+        <div className="transition-delay" style={{ transform: `translateX(-50%) rotate(-${rotation}deg)` }}>
           [{data.delay}]
         </div>
       )}
