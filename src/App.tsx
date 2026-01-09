@@ -19,6 +19,7 @@ import {
 import { validatePetriNet } from './utils/petriNetValidation';
 import { syncPlaceCounter, syncTransitionCounter } from './types';
 import { computeFingerprint, fingerprintEquals } from './utils/fingerprint';
+import { RNG } from './utils/rng';
 import './App.css';
 
 function App() {
@@ -38,6 +39,19 @@ function App() {
   const [netId, setNetId] = useState<string>('');
   const [netName, setNetName] = useState<string>('Untitled Net');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  // RNG state for randomizing places
+  const [useNetIdAsSeed, setUseNetIdAsSeed] = useState(false);
+  const [rng, setRng] = useState<RNG>(new RNG());
+
+  // Update RNG when seed mode or netId changes
+  useEffect(() => {
+    if (useNetIdAsSeed && netId) {
+      setRng(new RNG(netId));
+    } else {
+      setRng(new RNG());
+    }
+  }, [useNetIdAsSeed, netId]);
 
   const handleMouseDown = useCallback(() => {
     isDraggingRef.current = true;
@@ -148,7 +162,8 @@ function App() {
   const simulator = useSimulator(
     simulatorCallbacks,
     netId,
-    sendMessage
+    sendMessage,
+    rng
   );
 
   // Update simulator ref whenever it changes
@@ -392,11 +407,19 @@ function App() {
               isConnected={isConnected}
               simulationState={simulator.simulationState}
               onSimulationStep={simulator.step}
-              onSimulationReset={simulator.reset}
+              onSimulationReset={() => {
+                if (useNetIdAsSeed && netId) {
+                  setRng(new RNG(netId));
+                } else {
+                  setRng(new RNG());
+                }
+                simulator.reset();
+              }}
               isPlaying={simulator.isPlaying}
               onPlay={simulator.play}
               onStop={simulator.stop}
               onTickDurationChange={simulator.setTickDuration}
+              onSeedModeChange={setUseNetIdAsSeed}
             />
           </div>
         )}

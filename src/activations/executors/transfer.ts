@@ -88,7 +88,7 @@ export const executeMove: ExecutorFn = (
 
       return cloned;
     });
-    addTokensToOutput(output, clonedTokens);
+    addTokensToOutput(output, clonedTokens, context.rng);
   });
 };
 
@@ -99,7 +99,8 @@ export const executeMove: ExecutorFn = (
 export const executeCopy: ExecutorFn = (
   _activation: Activation,
   snapshot,
-  outputs
+  outputs,
+  context
 ) => {
   const activation = _activation as CopyActivation;
   const inputNumber = activation.input.number;
@@ -113,9 +114,7 @@ export const executeCopy: ExecutorFn = (
 
   // Clone to target outputs (without marking for consumption)
   targetOutputs.forEach((output) => {
-    const clonedTokens = tokensToCopy.map(cloneToken);
-    output.tokens.push(...clonedTokens);
-    output.count = output.tokens.length;
+    addTokensToOutput(output, tokensToCopy, context.rng);
   });
 };
 

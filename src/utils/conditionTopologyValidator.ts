@@ -5,6 +5,7 @@
 
 import type { Expression, PlaceReference, TokenAccess, PropertyAccess } from '../models/guards';
 import type { PlaceData } from '../types';
+import { validateActivation as registryValidateActivation } from '../activations/utils';
 
 export interface InputPlaceInfo {
   number: number; // 1-based input number (Input1, Input2, etc.)
@@ -369,128 +370,62 @@ export function validateActivations(
   activations.forEach((activation, index) => {
     const activationLabel = `Activation ${index + 1}`;
 
-    switch (activation.type) {
-      case 'Move':
-      case 'Copy':
-      case 'ConsumeInput': {
-        // These operations reference an input
-        const inputRef = activation.input;
+    // Use registry-based validation
+    const validationErrors = registryValidateActivation(
+      activation,
+      inputPlaces.length,
+      0, // outputCount not needed for most validations
+      inputPlaces
+    );
 
-        if (!inputRef || typeof inputRef.number !== 'number') {
+    // Prefix errors with activation label
+    validationErrors.forEach((err) => {
+      errors.push({
+        message: `${activationLabel}: ${err.message}`,
+      });
+    });
+
+    // Additional validation specific to this validator
+    // (Type checking for arithmetic operations, network-specific checks, etc.)
+    if (activation.type === 'Add' || activation.type === 'Sub' || activation.type === 'Multiply') {
+      // Check if the input places are numeric type
+      const inputRefs = activation.inputs || [];
+      inputRefs.forEach((inputRef: any, idx: number) => {
+        const placeInfo = inputMap.get(inputRef.number);
+        if (placeInfo && placeInfo.placeType !== 'integer' && placeInfo.placeType !== 'float') {
           errors.push({
-            message: `${activationLabel} (${activation.type}): Invalid input reference.`,
-          });
-          break;
-        }
-
-        // Check if input exists (topology validation)
-        if (!inputMap.has(inputRef.number)) {
-          errors.push({
-            message: `${activationLabel} (${activation.type}): Input${inputRef.number} does not exist. This transition has ${inputPlaces.length} input(s).`,
+            message: `${activationLabel} (${activation.type}): Input${inputRef.number} (${placeInfo.placeName}) in operand ${idx + 1} is type '${placeInfo.placeType}'. Add/Sub/Multiply require numeric places.`,
           });
         }
-
-        break;
-      }
-
-      case 'Clear': {
-        // Clear doesn't reference any input, it just clears all outputs
-        // No validation needed for topology
-        break;
-      }
-
-      case 'Add':
-      case 'Sub':
-      case 'Multiply': {
-        // These operations reference multiple input places and perform math on them
-        const inputRefs = activation.inputs;
-
-        if (!inputRefs || !Array.isArray(inputRefs)) {
-          errors.push({
-            message: `${activationLabel} (${activation.type}): Missing or invalid inputs array.`,
-          });
-          break;
-        }
-
-        // Validate each input reference
-        inputRefs.forEach((inputRef, idx) => {
-          if (!inputRef || typeof inputRef.number !== 'number') {
-            errors.push({
-              message: `${activationLabel} (${activation.type}): Input reference ${idx + 1} is invalid.`,
-            });
-            return;
-          }
-
-          // Check if input exists (topology validation)
-          if (!inputMap.has(inputRef.number)) {
-            errors.push({
-              message: `${activationLabel} (${activation.type}): Input${inputRef.number} in operand ${idx + 1} does not exist. This transition has ${inputPlaces.length} input(s).`,
-            });
-          } else {
-            // Check if the input place is numeric type
-            const placeInfo = inputMap.get(inputRef.number);
-            if (placeInfo && placeInfo.placeType !== 'integer' && placeInfo.placeType !== 'float') {
-              errors.push({
-                message: `${activationLabel} (${activation.type}): Input${inputRef.number} (${placeInfo.placeName}) in operand ${idx + 1} is type '${placeInfo.placeType}'. Add/Sub/Multiply require numeric places.`,
-              });
-            }
-          }
+      });
+    } else if (activation.type === 'SendOverNetwork') {
+      // Validate token index if specified
+      if (activation.input?.tokenIndex !== undefined && activation.input.tokenIndex < 0) {
+        errors.push({
+          message: `${activationLabel} (SendOverNetwork): Invalid token index [${activation.input.tokenIndex}] - must be >= 0`,
         });
-
-        break;
       }
 
-      case 'SendOverNetwork': {
-        // Validate input reference
-        const inputRef = activation.input;
-
-        if (!inputRef || typeof inputRef.number !== 'number') {
-          errors.push({
-            message: `${activationLabel} (SendOverNetwork): Missing or invalid input reference`,
-          });
-          break;
-        }
-
-        const inputInfo = inputMap.get(inputRef.number);
-        if (!inputInfo) {
-          errors.push({
-            message: `${activationLabel} (SendOverNetwork): Input${inputRef.number} not found (have ${inputPlaces.length} inputs)`,
-          });
-          break;
-        }
-
-        // Validate token index if specified
-        if (inputRef.tokenIndex !== undefined && inputRef.tokenIndex < 0) {
-          errors.push({
-            message: `${activationLabel} (SendOverNetwork): Invalid token index [${inputRef.tokenIndex}] - must be >= 0`,
-          });
-        }
-
-        // Validate targetNet
-        if (!activation.targetNet || activation.targetNet.trim() === '') {
-          errors.push({
-            message: `${activationLabel} (SendOverNetwork): Target Network ID is required`,
-          });
-        }
-
-        // Validate targetPlace
-        if (!activation.targetPlace || activation.targetPlace.trim() === '') {
-          errors.push({
-            message: `${activationLabel} (SendOverNetwork): Target Place Name is required`,
-          });
-        }
-
-        // Warning for network mode (not implemented in MVP)
-        if (activation.targetNet && activation.targetNet.includes('/')) {
-          errors.push({
-            message: `${activationLabel} (SendOverNetwork): Network mode (WebSocket) not yet implemented. Use simple IDs for local mode.`,
-          });
-        }
-
-        break;
+      // Validate targetNet
+      if (!activation.targetNet || activation.targetNet.trim() === '') {
+        errors.push({
+          message: `${activationLabel} (SendOverNetwork): Target Network ID is required`,
+        });
       }
 
-      // UI controls what activation types can be created, so no need to validate unknown types
+      // Validate targetPlace
+      if (!activation.targetPlace || activation.targetPlace.trim() === '') {
+        errors.push({
+          message: `${activationLabel} (SendOverNetwork): Target Place Name is required`,
+        });
+      }
+
+      // Warning for network mode (not implemented in MVP)
+      if (activation.targetNet && activation.targetNet.includes('/')) {
+        errors.push({
+          message: `${activationLabel} (SendOverNetwork): Network mode (WebSocket) not yet implemented. Use simple IDs for local mode.`,
+        });
+      }
     }
   });
 

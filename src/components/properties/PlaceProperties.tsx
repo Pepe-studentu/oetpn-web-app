@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import type { Node } from 'reactflow';
-import type { PlaceData } from '../../types';
+import type { PlaceData, RandomizerConfig } from '../../types';
 import TokenList from './TokenList';
+import RandomizerConfigDialog from './RandomizerConfigDialog';
 import './PlaceProperties.css';
 
 interface PlacePropertiesProps {
@@ -15,6 +16,7 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
   const [localCapacity, setLocalCapacity] = useState<string>(
     node.data.capacity !== undefined ? String(node.data.capacity) : ''
   );
+  const [randomizerDialogOpen, setRandomizerDialogOpen] = useState(false);
 
   // Sync local state when node changes (e.g., from undo/redo)
   useEffect(() => {
@@ -23,10 +25,32 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
   }, [node.data.name, node.data.capacity]);
 
   const handleChange = (field: keyof PlaceData, value: any) => {
-    // If type changes, clear tokens to avoid type mismatches
+    // If type changes, clear tokens and randomizer config to avoid type mismatches
     if (field === 'type' && value !== node.data.type) {
-      onUpdate(node.id, { [field]: value, tokens: [], initialTokens: [] });
-    } else {
+      onUpdate(node.id, {
+        [field]: value,
+        tokens: [],
+        initialTokens: [],
+        isRandom: false,
+        randomizerConfig: null
+      });
+    }
+    // If constant is checked, clear random state
+    else if (field === 'isConstant' && value === true) {
+      onUpdate(node.id, {
+        isConstant: true,
+        isRandom: false,
+        randomizerConfig: null
+      });
+    }
+    // If random is checked, clear constant state
+    else if (field === 'isRandom' && value === true) {
+      onUpdate(node.id, {
+        isRandom: true,
+        isConstant: false
+      });
+    }
+    else {
       onUpdate(node.id, { [field]: value });
     }
   };
@@ -48,6 +72,10 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
     if (newCapacity !== node.data.capacity) {
       onUpdate(node.id, { capacity: newCapacity });
     }
+  };
+
+  const handleRandomizerSave = (config: RandomizerConfig) => {
+    onUpdate(node.id, { randomizerConfig: config });
   };
 
   return (
@@ -111,6 +139,37 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
         </label>
       </div>
 
+      {/* Random Place Checkbox */}
+      <div className="property-field checkbox">
+        <label>
+          <input
+            type="checkbox"
+            checked={node.data.isRandom}
+            disabled={node.data.isConstant}
+            onChange={(e) => handleChange('isRandom', e.target.checked)}
+          />
+          Random Place
+        </label>
+      </div>
+
+      {/* Configure Randomizer Button */}
+      {node.data.isRandom && !node.data.isConstant && (
+        <div className="property-field">
+          <button
+            onClick={() => setRandomizerDialogOpen(true)}
+            disabled={node.data.type === 'string' || node.data.type === 'fuzzy'}
+            style={{ width: '100%', padding: '8px' }}
+          >
+            Configure Randomizer...
+          </button>
+          {node.data.randomizerConfig && (
+            <small style={{ color: '#666', marginTop: '4px', display: 'block' }}>
+              Randomizer configured for {node.data.type} type
+            </small>
+          )}
+        </div>
+      )}
+
       {/* Token List */}
       <div className="property-field">
         <label>Tokens (Current):</label>
@@ -137,6 +196,14 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
           />
         </div>
       </div>
+
+      {/* Randomizer Config Dialog */}
+      <RandomizerConfigDialog
+        open={randomizerDialogOpen}
+        onClose={() => setRandomizerDialogOpen(false)}
+        place={node.data}
+        onSave={handleRandomizerSave}
+      />
     </div>
   );
 };

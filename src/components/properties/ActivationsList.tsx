@@ -2,6 +2,7 @@ import { useState, useEffect, useImperativeHandle, forwardRef, useRef } from 're
 import type { Activation } from '../../models/guards';
 import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import { validateActivations } from '../../utils/conditionTopologyValidator';
+import { formatActivation } from '../../activations/utils';
 import ActivationBuilder from './ActivationBuilder';
 import './ActivationsList.css';
 
@@ -16,95 +17,6 @@ interface ActivationsListProps {
 
 export interface ActivationsListRef {
   saveOpenActivation: () => boolean; // Returns true if saved, false if validation failed
-}
-
-// Helper function to format activation for display with actual place names
-function formatActivation(activation: Activation, inputPlaces: InputPlaceInfo[]): string {
-  // Helper to get place name by input number
-  const getPlaceName = (inputNumber: number): string => {
-    const place = inputPlaces.find(p => p.number === inputNumber);
-    return place?.placeName || `Input${inputNumber}`;
-  };
-
-  switch (activation.type) {
-    case 'Move': {
-      const placeName = getPlaceName(activation.input.number);
-      const idx =
-        activation.input.tokenIndex !== undefined
-          ? `[${activation.input.tokenIndex}]`
-          : '';
-      const outputTarget = activation.outputs 
-        ? `Output${activation.outputs.join(', Output')}`
-        : 'All outputs';
-      return `Move(${placeName}${idx}) → ${outputTarget}`;
-    }
-
-    case 'Copy': {
-      const placeName = getPlaceName(activation.input.number);
-      const idx =
-        activation.input.tokenIndex !== undefined
-          ? `[${activation.input.tokenIndex}]`
-          : '';
-      const outputTarget = activation.outputs 
-        ? `Output${activation.outputs.join(', Output')}`
-        : 'All outputs';
-      return `Copy(${placeName}${idx}) → ${outputTarget}`;
-    }
-
-    case 'Clear':
-      return 'Clear() → All outputs';
-
-    case 'ConsumeInput': {
-      const placeName = getPlaceName(activation.input.number);
-      const idx =
-        activation.input.tokenIndex !== undefined
-          ? `[${activation.input.tokenIndex}]`
-          : '';
-      return `ConsumeInput(${placeName}${idx}) → (no output)`;
-    }
-
-    case 'Add': {
-      const inputs = activation.inputs
-        .map((inp) => `${getPlaceName(inp.number)}[${inp.tokenIndex ?? 0}]`)
-        .join(', ');
-      const outputTarget = activation.outputs 
-        ? `Output${activation.outputs.join(', Output')}`
-        : 'Output1';
-      return `Add(${inputs}) → ${outputTarget}`;
-    }
-
-    case 'Sub': {
-      const inputs = activation.inputs
-        .map((inp) => `${getPlaceName(inp.number)}[${inp.tokenIndex ?? 0}]`)
-        .join(', ');
-      const outputTarget = activation.outputs 
-        ? `Output${activation.outputs.join(', Output')}`
-        : 'Output1';
-      return `Sub(${inputs}) → ${outputTarget}`;
-    }
-
-    case 'Multiply': {
-      const inputs = activation.inputs
-        .map((inp) => `${getPlaceName(inp.number)}[${inp.tokenIndex ?? 0}]`)
-        .join(', ');
-      const outputTarget = activation.outputs 
-        ? `Output${activation.outputs.join(', Output')}`
-        : 'Output1';
-      return `Multiply(${inputs}) → ${outputTarget}`;
-    }
-
-    case 'SendOverNetwork': {
-      const placeName = getPlaceName(activation.input.number);
-      const idx =
-        activation.input.tokenIndex !== undefined
-          ? `[${activation.input.tokenIndex}]`
-          : '';
-      return `SendOverNetwork(${placeName}${idx}) → ${activation.targetNet}/${activation.targetPlace}`;
-    }
-
-    default:
-      return 'Unknown activation';
-  }
 }
 
 const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({

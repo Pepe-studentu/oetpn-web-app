@@ -7,7 +7,9 @@ import SkipNextIcon from '@mui/icons-material/SkipNext';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import StopIcon from '@mui/icons-material/Stop';
+import CasinoIcon from '@mui/icons-material/Casino';
 import IconButton from '@mui/material/IconButton';
+import Button from '@mui/material/Button';
 import type { SimulationState } from '../../engine/types';
 import './TopPanel.css';
 
@@ -71,6 +73,9 @@ interface TopPanelProps {
   onPlay?: () => void;
   onStop?: () => void;
   onTickDurationChange?: (ms: number) => void;
+
+  // RNG seed configuration
+  onSeedModeChange?: (useIdAsSeed: boolean) => void;
 }
 
 const TopPanel: React.FC<TopPanelProps> = ({
@@ -94,11 +99,15 @@ const TopPanel: React.FC<TopPanelProps> = ({
   onPlay,
   onStop,
   onTickDurationChange,
+  onSeedModeChange,
 }) => {
   // Local state for the duration input
   const [durationInput, setDurationInput] = useState(
     simulationState ? formatDuration(simulationState.tickDuration) : '1s'
   );
+
+  // Local state for seed mode
+  const [useNetIdAsSeed, setUseNetIdAsSeed] = useState(false);
 
   // Sync local input when simulationState.tickDuration changes externally
   useEffect(() => {
@@ -126,6 +135,12 @@ const TopPanel: React.FC<TopPanelProps> = ({
     if (e.key === 'Enter') {
       (e.target as HTMLInputElement).blur();
     }
+  };
+
+  const handleToggleSeedMode = () => {
+    const newValue = !useNetIdAsSeed;
+    setUseNetIdAsSeed(newValue);
+    onSeedModeChange?.(newValue);
   };
 
   return (
@@ -264,36 +279,56 @@ const TopPanel: React.FC<TopPanelProps> = ({
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <label style={{ fontSize: '10px', color: '#666' }}>
-                  Net ID (for communication)
-                </label>
-                <input
-                  type="text"
-                  value={netId}
-                  onChange={(e) => onNetIdChange(e.target.value)}
-                  placeholder="e.g., int1, Controller"
-                  style={{
-                    fontSize: '13px',
-                    padding: '4px 6px',
-                    width: '150px',
-                    border: '1px solid #ccc',
-                    borderRadius: '3px',
-                  }}
-                />
-              </div>
+                {/* Top row: Labels */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label style={{ fontSize: '10px', color: '#666' }}>
+                    Net ID (for communication)
+                  </label>
+                  {netId && (
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        color: isConnected ? '#4caf50' : '#999',
+                        marginLeft: '8px',
+                      }}
+                    >
+                      {isConnected ? 'Connected' : 'Not connected'}
+                    </span>
+                  )}
+                </div>
 
-              {/* Connection status */}
-              {netId && (
-                <span
-                  style={{
-                    fontSize: '12px',
-                    color: isConnected ? '#4caf50' : '#999',
-                    marginLeft: '8px',
-                  }}
-                >
-                  ● {isConnected ? 'connected' : 'not connected'}
-                </span>
-              )}
+                {/* Bottom row: Input and Seed button */}
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    value={netId}
+                    onChange={(e) => onNetIdChange(e.target.value)}
+                    placeholder="e.g., int1, Controller"
+                    style={{
+                      fontSize: '13px',
+                      padding: '4px 6px',
+                      width: '150px',
+                      border: '1px solid #ccc',
+                      borderRadius: '3px',
+                    }}
+                  />
+                  <Button
+                    variant={useNetIdAsSeed ? 'contained' : 'outlined'}
+                    size="small"
+                    startIcon={<CasinoIcon />}
+                    onClick={handleToggleSeedMode}
+                    sx={{
+                      fontSize: '11px',
+                      padding: '2px 8px',
+                      minWidth: 'auto',
+                      textTransform: 'none',
+                    }}
+                    title="Use Net ID as random seed for reproducible randomization"
+                  >
+                    Use ID as seed
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
 

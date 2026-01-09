@@ -1,10 +1,10 @@
-import type { Token } from '../types';
+import type { Token, RandomizerConfig } from '../types';
 
 /**
  * Domain model for OETPN Petri Net - Clean, serializable types for save/load
  */
 
-export const CURRENT_VERSION = '1.0.0';
+export const CURRENT_VERSION = '1.1.0';
 
 /**
  * Serializable place representation
@@ -18,6 +18,8 @@ export interface PetriNetPlace {
   initialTokens: Token[];
   capacity?: number;
   isConstant: boolean;
+  isRandom?: boolean; // Optional for backwards compatibility with v1.0.0
+  randomizerConfig?: RandomizerConfig | null; // Optional for backwards compatibility
 }
 
 /**

@@ -91,7 +91,8 @@ export const executeSendOverNetwork: ExecutorFn = (
 export const executeSetCarTargets: ExecutorFn = (
   _activation: Activation,
   snapshot,
-  outputs
+  outputs,
+  context
 ) => {
   const activation = _activation as SetCarTargetsActivation;
 
@@ -176,6 +177,6 @@ export const executeSetCarTargets: ExecutorFn = (
 
   // Add modified car to each target output
   targetOutputs.forEach((output) => {
-    addTokensToOutput(output, [modifiedCar]);
+    addTokensToOutput(output, [modifiedCar], context.rng);
   });
 };

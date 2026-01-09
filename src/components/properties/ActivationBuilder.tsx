@@ -5,13 +5,11 @@ import type {
   InputReference,
   MoveActivation,
   CopyActivation,
-  ClearActivation,
   ArithmeticActivation,
-  SendOverNetworkActivation,
-  ConsumeInputActivation,
   SetCarTargetsActivation,
 } from '../../models/guards';
 import { activationRegistry } from '../../activations';
+import { constructActivation } from '../../activations/utils';
 import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import InputSelector from './InputSelector';
 import './ActivationBuilder.css';
@@ -253,90 +251,19 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
       setErrors(newErrors);
       return false; // Validation failed
     }
-    // Build activation object
+    // Build activation object using registry
     const id = activation?.id || `act-${Date.now()}-${Math.random()}`;
-    let newActivation: Activation;
+    const formData = {
+      input,
+      inputs,
+      carInput,
+      stringInput,
+      outputs: parsedOutputs,
+      targetNet: targetNet.trim(),
+      targetPlace: targetPlace.trim(),
+    };
 
-    switch (type) {
-      case 'Move':
-        newActivation = {
-          id,
-          type: 'Move',
-          input,
-          outputs: parsedOutputs,
-        } as MoveActivation;
-        break;
-
-      case 'Copy':
-        newActivation = {
-          id,
-          type: 'Copy',
-          input,
-          outputs: parsedOutputs,
-        } as CopyActivation;
-        break;
-
-      case 'Clear':
-        newActivation = {
-          id,
-          type: 'Clear',
-        } as ClearActivation;
-        break;
-
-      case 'Add':
-        newActivation = {
-          id,
-          type: 'Add',
-          inputs,
-          outputs: parsedOutputs,
-        } as ArithmeticActivation;
-        break;
-
-      case 'Sub':
-        newActivation = {
-          id,
-          type: 'Sub',
-          inputs,
-          outputs: parsedOutputs,
-        } as ArithmeticActivation;
-        break;
-      case 'Multiply':
-        newActivation = {
-          id,
-          type: 'Multiply',
-          inputs,
-          outputs: parsedOutputs,
-        } as ArithmeticActivation;
-        break;
-      case 'SendOverNetwork':
-        newActivation = {
-          id,
-          type: 'SendOverNetwork',
-          input,
-          targetNet: targetNet.trim(),
-          targetPlace: targetPlace.trim(),
-        } as SendOverNetworkActivation;
-        break;
-
-      case 'ConsumeInput':
-        newActivation = {
-          id,
-          type: 'ConsumeInput',
-          input,
-        } as ConsumeInputActivation;
-        break;
-
-      case 'SetCarTargets':
-        newActivation = {
-          id,
-          type: 'SetCarTargets',
-          carInput,
-          stringInput,
-          outputs: parsedOutputs,
-        } as SetCarTargetsActivation;
-        break;
-    }
-
+    const newActivation = constructActivation(type, id, formData);
     onSave(newActivation);
     return true; // Validation passed and saved
   };
@@ -427,89 +354,19 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
       return false;
     }
 
-    // Build activation object with new ID
+    // Build activation object with new ID using registry
     const id = `act-${Date.now()}-${Math.random()}`;
-    let newActivation: Activation;
+    const formData = {
+      input,
+      inputs,
+      carInput,
+      stringInput,
+      outputs: parsedOutputs,
+      targetNet: targetNet.trim(),
+      targetPlace: targetPlace.trim(),
+    };
 
-    switch (type) {
-      case 'Move':
-        newActivation = {
-          id,
-          type: 'Move',
-          input,
-          outputs: parsedOutputs,
-        } as MoveActivation;
-        break;
-
-      case 'Copy':
-        newActivation = {
-          id,
-          type: 'Copy',
-          input,
-          outputs: parsedOutputs,
-        } as CopyActivation;
-        break;
-
-      case 'Clear':
-        newActivation = {
-          id,
-          type: 'Clear',
-        } as ClearActivation;
-        break;
-
-      case 'Add':
-        newActivation = {
-          id,
-          type: 'Add',
-          inputs,
-          outputs: parsedOutputs,
-        } as ArithmeticActivation;
-        break;
-
-      case 'Sub':
-        newActivation = {
-          id,
-          type: 'Sub',
-          inputs,
-          outputs: parsedOutputs,
-        } as ArithmeticActivation;
-        break;
-      case 'Multiply':
-        newActivation = {
-          id,
-          type: 'Multiply',
-          inputs,
-          outputs: parsedOutputs,
-        } as ArithmeticActivation;
-        break;
-      case 'SendOverNetwork':
-        newActivation = {
-          id,
-          type: 'SendOverNetwork',
-          input,
-          targetNet: targetNet.trim(),
-          targetPlace: targetPlace.trim(),
-        } as SendOverNetworkActivation;
-        break;
-
-      case 'ConsumeInput':
-        newActivation = {
-          id,
-          type: 'ConsumeInput',
-          input,
-        } as ConsumeInputActivation;
-        break;
-
-      case 'SetCarTargets':
-        newActivation = {
-          id,
-          type: 'SetCarTargets',
-          carInput,
-          stringInput,
-          outputs: parsedOutputs,
-        } as SetCarTargetsActivation;
-        break;
-    }
+    const newActivation = constructActivation(type, id, formData);
 
     if (onSaveAsCopy) {
       onSaveAsCopy(newActivation);

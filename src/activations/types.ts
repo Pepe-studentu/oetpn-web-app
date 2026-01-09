@@ -5,8 +5,10 @@
  * All activation-related types are defined here and exported.
  */
 
-import type { Token } from '../types';
+import type { Token, PlaceData } from '../types';
 import type { NetworkMessage } from '../hooks/useBroadcastChannel';
+import type { RNG } from '../utils/rng';
+import { randomizeToken } from '../engine/randomizer';
 
 // ============================================================================
 // Execution Context
@@ -16,6 +18,7 @@ import type { NetworkMessage } from '../hooks/useBroadcastChannel';
  * Execution context provides dependencies for activation execution
  */
 export interface ExecutionContext {
+  rng: RNG; // Random number generator (seeded or unseeded)
   sendMessage?: (message: Omit<NetworkMessage, 'sourceNet' | 'timestamp'>) => void;
   netId?: string; // Current network ID (used as sourceNet)
   matchedCarTarget?: string; // Car target matched by hasCarForMe (for target consumption)
@@ -167,6 +170,33 @@ export type ExecutorFn = (
 // ============================================================================
 
 /**
+ * Input place information for validation and display
+ */
+export interface InputPlaceInfo {
+  number: number; // 1-based input number (Input1, Input2, etc.)
+  placeId: string;
+  placeName: string;
+  placeType: PlaceData['type'];
+}
+
+/**
+ * Validation error returned by activation validators
+ */
+export interface ValidationError {
+  message: string;
+  position?: number; // Character position in text (if available)
+}
+
+/**
+ * Token consumption information for booking system
+ */
+export interface TokenConsumptionInfo {
+  placeId: string;
+  tokenIndices: number[];
+  isConstant: boolean;
+}
+
+/**
  * Field definition for UI generation
  */
 export type FieldDefinition =
@@ -202,6 +232,57 @@ export interface ActivationRegistration {
   requiresNumericInputs?: boolean;
   /** Optional: info message shown in UI */
   infoMessage?: string;
+
+  // ========== NEW METADATA FIELDS (for centralized logic) ==========
+
+  /**
+   * Format activation for display in UI (replaces scattered formatActivation functions)
+   * @param activation - The activation to format
+   * @param inputPlaces - Information about input places
+   * @returns Human-readable string representation
+   */
+  formatDisplay: (activation: Activation, inputPlaces: InputPlaceInfo[]) => string;
+
+  /**
+   * Validate activation structure and topology (replaces validation switches)
+   * @param activation - The activation to validate
+   * @param inputCount - Number of inputs available
+   * @param outputCount - Number of outputs available
+   * @param inputPlaces - Information about input places
+   * @returns Array of validation errors (empty if valid)
+   */
+  validate: (
+    activation: Activation,
+    inputCount: number,
+    outputCount: number,
+    inputPlaces: InputPlaceInfo[]
+  ) => ValidationError[];
+
+  /**
+   * Get consumed input numbers for guards.ts compatibility
+   * @param activation - The activation
+   * @returns Array of 1-based input numbers that are consumed
+   */
+  getConsumedInputNumbers: (activation: Activation) => number[];
+
+  /**
+   * Get consumed token details for executeTick.ts compatibility
+   * @param activation - The activation
+   * @param inputs - Input places with their tokens
+   * @returns Array of token consumption info with indices
+   */
+  getConsumedTokens: (
+    activation: Activation,
+    inputs: PlaceData[]
+  ) => TokenConsumptionInfo[];
+
+  /**
+   * Construct activation object from form data (replaces ActivationBuilder switches)
+   * @param id - Unique activation ID
+   * @param formData - Form data from ActivationBuilder
+   * @returns Constructed activation object
+   */
+  constructActivation: (id: string, formData: Record<string, any>) => Activation;
 }
 
 /**
@@ -306,11 +387,24 @@ export function getTokensFromInput(
 }
 
 /**
- * Add tokens to output with FIFO overflow handling
+ * Add tokens to output with FIFO overflow handling and optional randomization
+ * @param output - Target place to add tokens to
+ * @param tokens - Tokens to add
+ * @param rng - Optional RNG for randomization (if place is random)
  */
-export function addTokensToOutput(output: any, tokens: Token[]): void {
-  const clonedTokens = tokens.map(cloneToken);
-  output.tokens.push(...clonedTokens);
+export function addTokensToOutput(output: any, tokens: Token[], rng?: RNG): void {
+  // Clone tokens first
+  let processedTokens = tokens.map(cloneToken);
+
+  // Randomize if place is random and RNG provided
+  if (rng && output.isRandom && output.randomizerConfig) {
+    processedTokens = processedTokens.map(token =>
+      randomizeToken(token, output.randomizerConfig!, rng)
+    );
+  }
+
+  // Add processed tokens to output
+  output.tokens.push(...processedTokens);
 
   // FIFO overflow: If capacity exceeded, remove oldest tokens first
   if (output.capacity !== undefined && output.tokens.length > output.capacity) {

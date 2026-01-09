@@ -26,7 +26,9 @@ import type {
 } from './types';
 import { checkTransition } from './transitionChecker';
 import { activationRegistry, cloneToken } from '../activations';
-import type { Activation, InputReference, ExecutionContext } from '../activations/types';
+import { getConsumedTokens as registryGetConsumedTokens } from '../activations/utils';
+import type { Activation, ExecutionContext } from '../activations/types';
+import type { RNG } from '../utils/rng';
 
 // ============================================================================
 // Types
@@ -41,6 +43,7 @@ export interface TickInput {
   currentTick: number;
   netId: string;
   sendMessage?: (msg: any) => void;
+  rng: RNG;
 }
 
 export interface TickOutput {
@@ -106,6 +109,7 @@ export function executeTick(input: TickInput): TickOutput {
   const state = cloneTickState(input);
   const logs: LogEntry[] = [];
   const nextTick = state.currentTick + 1;
+  const { rng, sendMessage, netId } = input;
 
   logMessage(logs, nextTick, 'info', 'state', '======================================================================');
 
@@ -180,8 +184,9 @@ export function executeTick(input: TickInput): TickOutput {
       state.places,
       state.edges,
       nextTick,
-      state.netId,
-      state.sendMessage
+      netId,
+      sendMessage,
+      rng
     );
     state.places = newPlaces;
     logs.push(...execLogs);
@@ -350,98 +355,8 @@ function getConsumedTokens(
   activation: Activation,
   inputs: PlaceData[]
 ): { placeId: string; tokenIndices: number[]; isConstant: boolean }[] {
-  const result: { placeId: string; tokenIndices: number[]; isConstant: boolean }[] = [];
-
-  // Only these activation types consume tokens
-  const type = activation.type;
-
-  if (type === 'Move') {
-    const move = activation as any;
-    const inputRef: InputReference = move.input;
-    const inputIndex = inputRef.number - 1; // 1-based to 0-based
-
-    if (inputIndex >= 0 && inputIndex < inputs.length) {
-      const place = inputs[inputIndex];
-      const indices = resolveTokenIndices(inputRef, place, move.count);
-      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-    }
-  } else if (type === 'ConsumeInput') {
-    const consume = activation as any;
-    const inputRef: InputReference = consume.input;
-    const inputIndex = inputRef.number - 1;
-
-    if (inputIndex >= 0 && inputIndex < inputs.length) {
-      const place = inputs[inputIndex];
-      const indices = resolveTokenIndices(inputRef, place);
-      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-    }
-  } else if (type === 'Add' || type === 'Sub' || type === 'Multiply') {
-    // Arithmetic operations consume their inputs
-    const arith = activation as any;
-    for (const inputRef of arith.inputs || []) {
-      const inputIndex = inputRef.number - 1;
-      if (inputIndex >= 0 && inputIndex < inputs.length) {
-        const place = inputs[inputIndex];
-        const indices = resolveTokenIndices(inputRef, place);
-        result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-      }
-    }
-  } else if (type === 'SendOverNetwork') {
-    // SendOverNetwork consumes its input
-    const send = activation as any;
-    const inputRef: InputReference = send.input;
-    const inputIndex = inputRef.number - 1;
-
-    if (inputIndex >= 0 && inputIndex < inputs.length) {
-      const place = inputs[inputIndex];
-      const indices = resolveTokenIndices(inputRef, place);
-      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-    }
-  } else if (type === 'SetCarTargets') {
-    // SetCarTargets consumes both carInput and stringInput
-    const setCarTargets = activation as any;
-
-    // Consume car input
-    const carInputRef: InputReference = setCarTargets.carInput;
-    const carInputIndex = carInputRef.number - 1;
-    if (carInputIndex >= 0 && carInputIndex < inputs.length) {
-      const place = inputs[carInputIndex];
-      const indices = resolveTokenIndices(carInputRef, place);
-      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-    }
-
-    // Consume string input
-    const stringInputRef: InputReference = setCarTargets.stringInput;
-    const stringInputIndex = stringInputRef.number - 1;
-    if (stringInputIndex >= 0 && stringInputIndex < inputs.length) {
-      const place = inputs[stringInputIndex];
-      const indices = resolveTokenIndices(stringInputRef, place);
-      result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-    }
-  }
-  // Copy and Clear do NOT consume tokens
-
-  return result;
-}
-
-/**
- * Resolve which token indices are referenced by an InputReference
- */
-function resolveTokenIndices(
-  ref: InputReference,
-  place: PlaceData,
-  count?: number
-): number[] {
-  if (ref.tokenIndex !== undefined) {
-    // Specific token: Input1[0]
-    return [ref.tokenIndex];
-  } else if (count !== undefined) {
-    // First N tokens
-    return Array.from({ length: Math.min(count, place.tokens.length) }, (_, i) => i);
-  } else {
-    // All tokens
-    return Array.from({ length: place.tokens.length }, (_, i) => i);
-  }
+  // Use registry-based token consumption logic
+  return registryGetConsumedTokens(activation, inputs);
 }
 
 // ============================================================================
@@ -505,7 +420,8 @@ function executeAllTransitions(
   edges: ArcData[],
   tick: number,
   netId: string,
-  sendMessage?: (msg: any) => void
+  sendMessage: ((msg: any) => void) | undefined,
+  rng: RNG
 ): {
   places: PlaceData[];
   logs: LogEntry[];
@@ -514,7 +430,7 @@ function executeAllTransitions(
   let updatedPlaces = deepClonePlaces(places);
 
   for (const exec of booked) {
-    const result = executeSingleTransition(exec, updatedPlaces, edges, tick, netId, sendMessage);
+    const result = executeSingleTransition(exec, updatedPlaces, edges, tick, netId, sendMessage, rng);
     updatedPlaces = result.places;
     logs.push(...result.logs);
   }
@@ -528,7 +444,8 @@ function executeSingleTransition(
   edges: ArcData[],
   tick: number,
   netId: string,
-  sendMessage?: (msg: any) => void
+  sendMessage: ((msg: any) => void) | undefined,
+  rng: RNG
 ): {
   places: PlaceData[];
   logs: LogEntry[];
@@ -569,6 +486,7 @@ function executeSingleTransition(
 
   // Execute all activations
   const context: ExecutionContext = {
+    rng,
     sendMessage,
     netId,
     matchedCarTarget: exec.matchedCarTarget,

@@ -24,6 +24,7 @@ function executeArithmetic(
   activation: ArithmeticActivation,
   snapshot: InputSnapshot,
   outputs: any[],
+  context: any,
   operation: 'Add' | 'Sub' | 'Multiply'
 ): void {
   if (activation.inputs.length < 2) {
@@ -108,7 +109,7 @@ function executeArithmetic(
   // Output to target outputs (using addTokensToOutput for FIFO overflow handling)
   const resultToken: Token = { type: firstTokenType, value: result };
   targetOutputs.forEach((outputPlace) => {
-    addTokensToOutput(outputPlace, [resultToken]);
+    addTokensToOutput(outputPlace, [resultToken], context.rng);
   });
 }
 
@@ -118,9 +119,10 @@ function executeArithmetic(
 export const executeAdd: ExecutorFn = (
   _activation: Activation,
   snapshot,
-  outputs
+  outputs,
+  context
 ) => {
-  executeArithmetic(_activation as ArithmeticActivation, snapshot, outputs, 'Add');
+  executeArithmetic(_activation as ArithmeticActivation, snapshot, outputs, context, 'Add');
 };
 
 /**
@@ -129,9 +131,10 @@ export const executeAdd: ExecutorFn = (
 export const executeSub: ExecutorFn = (
   _activation: Activation,
   snapshot,
-  outputs
+  outputs,
+  context
 ) => {
-  executeArithmetic(_activation as ArithmeticActivation, snapshot, outputs, 'Sub');
+  executeArithmetic(_activation as ArithmeticActivation, snapshot, outputs, context, 'Sub');
 };
 
 /**
@@ -140,7 +143,8 @@ export const executeSub: ExecutorFn = (
 export const executeMultiply: ExecutorFn = (
   _activation: Activation,
   snapshot,
-  outputs
+  outputs,
+  context
 ) => {
-  executeArithmetic(_activation as ArithmeticActivation, snapshot, outputs, 'Multiply');
+  executeArithmetic(_activation as ArithmeticActivation, snapshot, outputs, context, 'Multiply');
 };

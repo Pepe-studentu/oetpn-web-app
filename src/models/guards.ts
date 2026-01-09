@@ -26,6 +26,8 @@ export type {
   BaseActivation,
 } from '../activations';
 
+import { getConsumedInputNumbers } from '../activations/utils';
+
 // ============================================================================
 // AST Node Types (for parsed condition expressions)
 // ============================================================================
@@ -141,7 +143,7 @@ export interface Condition {
 // Guard Definition
 // ============================================================================
 
-import type { Activation, ArithmeticActivation } from '../activations';
+import type { Activation } from '../activations';
 
 /**
  * Guard Mapping: IF condition THEN activations
@@ -222,16 +224,8 @@ export function getConsumedInputs(guard: Guard): Set<number> {
   const consumed = new Set<number>();
 
   guard.activations.forEach((activation) => {
-    if (activation.type === 'Move' || activation.type === 'SendOverNetwork' || activation.type === 'ConsumeInput') {
-      consumed.add((activation as any).input.number);
-    } else if (activation.type === 'Add' || activation.type === 'Sub' || activation.type === 'Multiply') {
-      const arithActivation = activation as ArithmeticActivation;
-      arithActivation.inputs.forEach((input) => {
-        consumed.add(input.number);
-      });
-    }
-    // Copy does NOT consume
-    // Clear does not consume inputs
+    const inputNumbers = getConsumedInputNumbers(activation);
+    inputNumbers.forEach((num) => consumed.add(num));
   });
 
   return consumed;

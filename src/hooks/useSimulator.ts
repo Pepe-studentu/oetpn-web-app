@@ -43,13 +43,15 @@ export interface SimulatorCallbacks {
  * @param callbacks - Object with getNodes, getEdges, and updateAllPlaces functions
  * @param netId - Network ID for message routing
  * @param sendMessage - Optional callback to send network messages
+ * @param rng - Random number generator for randomizing places
  *
  * @returns Object with simulation state and control methods
  */
 export function useSimulator(
   callbacks: SimulatorCallbacks,
   netId: string,
-  sendMessage?: (msg: any) => void
+  sendMessage: ((msg: any) => void) | undefined,
+  rng: any
 ) {
   // Simulation state (tick counter, execution list, etc.)
   const [simulationState, setSimulationState] = useState<SimulationState>(
@@ -124,6 +126,7 @@ export function useSimulator(
       currentTick: simulationState.currentTick,
       netId,
       sendMessage,
+      rng,
     };
 
     // Call pure engine

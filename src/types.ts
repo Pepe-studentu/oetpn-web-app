@@ -29,7 +29,56 @@ export interface PlaceData {
   capacity?: number;
   isConstant: boolean;
   count: number; // Cached token count (should always equal tokens.length)
+  isRandom: boolean; // If true, tokens are randomized on arrival
+  randomizerConfig: RandomizerConfig | null; // Configuration for randomization
 }
+
+// Randomizer configuration types (discriminated union by place type)
+export interface IntegerRandomizerConfig {
+  type: 'integer';
+  min: number;
+  max: number;
+}
+
+export interface FloatRandomizerConfig {
+  type: 'float';
+  min: number;
+  max: number;
+}
+
+export interface BooleanRandomizerConfig {
+  type: 'boolean';
+  trueProbability: number; // 0-1
+}
+
+export interface CarRandomizerConfig {
+  type: 'car';
+  targetPool: string[]; // Pool of possible targets to choose from
+  targetCount: number; // Number of targets to pick (with replacement)
+  taxiProbability: number; // 0-1
+  busProbability: number; // 0-1
+  emergencyProbability: number; // 0-1 (for priority/ambulance)
+  // Regular car probability is calculated: max(0, 1 - sum)
+}
+
+export interface StringRandomizerConfig {
+  type: 'string';
+  // TBD - placeholder for future implementation
+}
+
+export interface FuzzyRandomizerConfig {
+  type: 'fuzzy';
+  // TBD - placeholder for future implementation
+}
+
+// Discriminated union of all randomizer config types
+export type RandomizerConfig =
+  | IntegerRandomizerConfig
+  | FloatRandomizerConfig
+  | BooleanRandomizerConfig
+  | CarRandomizerConfig
+  | StringRandomizerConfig
+  | FuzzyRandomizerConfig;
 
 // Transition type definition
 export interface TransitionData {

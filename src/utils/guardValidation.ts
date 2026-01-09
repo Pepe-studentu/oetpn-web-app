@@ -10,6 +10,7 @@
 
 import type { Guard, Activation } from '../models/guards';
 import type { PetriNet } from '../models/petriNet';
+import { validateActivation as registryValidateActivation } from '../activations/utils';
 
 export interface GuardValidationError {
   transitionId: string;
@@ -131,82 +132,21 @@ function validateActivation(
     field: `activation.${activation.id}`,
   };
 
-  switch (activation.type) {
-    case 'Move':
-    case 'Copy':
-      // Validate input reference
-      const inputRef = activation.input;
-      if (inputRef.number < 1 || inputRef.number > inputCount) {
-        errors.push({
-          ...errorContext,
-          message: `${activation.type}: Input${inputRef.number} invalid (transition ${transition.name} has ${inputCount} inputs)`,
-        });
-      }
-      break;
+  // Use registry-based validation (inputPlaces not available here, pass empty array)
+  const validationErrors = registryValidateActivation(
+    activation,
+    inputCount,
+    outputCount,
+    [] // inputPlaces not available in this context
+  );
 
-    case 'ConsumeInput':
-      // Validate input reference
-      const consumeInputRef = activation.input;
-      if (consumeInputRef.number < 1 || consumeInputRef.number > inputCount) {
-        errors.push({
-          ...errorContext,
-          message: `ConsumeInput: Input${consumeInputRef.number} invalid (transition ${transition.name} has ${inputCount} inputs)`,
-        });
-      }
-      break;
-
-    case 'Add':
-    case 'Sub':
-    case 'Multiply':
-      // Validate sufficient inputs
-      if (activation.inputs.length < 2) {
-        errors.push({
-          ...errorContext,
-          message: `${activation.type}: requires at least 2 inputs (has ${activation.inputs.length})`,
-        });
-      }
-
-      // Validate each input reference
-      for (let i = 0; i < activation.inputs.length; i++) {
-        const inputRef = activation.inputs[i];
-        if (inputRef.number < 1 || inputRef.number > inputCount) {
-          errors.push({
-            ...errorContext,
-            message: `${activation.type}: Input${inputRef.number} invalid at position ${i + 1} (transition ${transition.name} has ${inputCount} inputs)`,
-          });
-        }
-      }
-
-      // Validate at least one output
-      if (outputCount === 0) {
-        errors.push({
-          ...errorContext,
-          message: `${activation.type}: requires at least one output (transition ${transition.name} has ${outputCount} outputs)`,
-        });
-      }
-      break;
-
-    case 'Clear':
-      // No additional validation needed for Clear
-      break;
-
-    case 'SendOverNetwork':
-      // Validate input reference
-      const sendInputRef = (activation as any).input;
-      if (sendInputRef.number < 1 || sendInputRef.number > inputCount) {
-        errors.push({
-          ...errorContext,
-          message: `SendOverNetwork: Input${sendInputRef.number} invalid (transition ${transition.name} has ${inputCount} inputs)`,
-        });
-      }
-      break;
-
-    default:
-      errors.push({
-        ...errorContext,
-        message: `Unknown activation type: ${(activation as any).type}`,
-      });
-  }
+  // Add error context to each validation error
+  validationErrors.forEach((err) => {
+    errors.push({
+      ...errorContext,
+      message: err.message,
+    });
+  });
 
   return errors;
 }

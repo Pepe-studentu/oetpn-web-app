@@ -31,6 +31,8 @@ export function reactFlowToPetriNet(
         initialTokens: data.initialTokens,
         capacity: data.capacity,
         isConstant: data.isConstant,
+        isRandom: data.isRandom,
+        randomizerConfig: data.randomizerConfig,
       };
     });
 
@@ -100,6 +102,8 @@ export function petriNetToReactFlow(net: PetriNet): {
       capacity: place.capacity,
       isConstant: place.isConstant,
       count: place.tokens.length, // Ensure count is synced with tokens
+      isRandom: place.isRandom ?? false, // Default to false for v1.0.0 compatibility
+      randomizerConfig: place.randomizerConfig ?? null, // Default to null for v1.0.0 compatibility
     } as PlaceData,
   }));
 
