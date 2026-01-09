@@ -21,6 +21,7 @@
     "@fortawesome/react-fontawesome": "^3.1.1",
     "@mui/icons-material": "^7.3.6",
     "@mui/material": "^7.3.6",
+    "@tanstack/react-virtual": "^3.13.18",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "reactflow": "^11.11.4"

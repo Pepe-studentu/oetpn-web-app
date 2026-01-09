@@ -151,7 +151,7 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
 
   return (
     <div className="condition-builder">
-      <label htmlFor="condition-text">Condition Expression:</label>
+      <label htmlFor="condition-text" />
       <textarea
         ref={textareaRef}
         id="condition-text"

@@ -88,7 +88,7 @@ export const executeMove: ExecutorFn = (
 
       return cloned;
     });
-    addTokensToOutput(output, clonedTokens, context.rng);
+    addTokensToOutput(output, clonedTokens, context?.rng);
   });
 };
 
@@ -114,7 +114,7 @@ export const executeCopy: ExecutorFn = (
 
   // Clone to target outputs (without marking for consumption)
   targetOutputs.forEach((output) => {
-    addTokensToOutput(output, tokensToCopy, context.rng);
+    addTokensToOutput(output, tokensToCopy, context?.rng);
   });
 };
 

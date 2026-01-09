@@ -176,7 +176,6 @@ export function randomizeToken(
         type: 'car',
         value: {
           model,
-          number: '', // License plate removed (empty string)
           color: generateCarColor(rng),
           targets,
           isBus,

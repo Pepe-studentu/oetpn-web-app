@@ -19,6 +19,8 @@ export function createFloatPlace(id: string, name: string, values: number[], cap
     isConstant: false,
     count: values.length,
     capacity,
+    isRandom: false,
+    randomizerConfig: null,
   };
 }
 
@@ -36,6 +38,8 @@ export function createIntegerPlace(id: string, name: string, values: number[], c
     isConstant: false,
     count: values.length,
     capacity,
+    isRandom: false,
+    randomizerConfig: null,
   };
 }
 
@@ -52,6 +56,8 @@ export function createStringPlace(id: string, name: string, values: string[]) {
     initialTokens: tokens.map((t) => ({ ...t })),
     isConstant: false,
     count: values.length,
+    isRandom: false,
+    randomizerConfig: null,
   };
 }
 
@@ -68,6 +74,8 @@ export function createBooleanPlace(id: string, name: string, values: boolean[]) 
     initialTokens: tokens.map((t) => ({ ...t })),
     isConstant: false,
     count: values.length,
+    isRandom: false,
+    randomizerConfig: null,
   };
 }
 
@@ -85,6 +93,8 @@ export function createCarPlace(id: string, name: string, cars: any[], capacity?:
     isConstant: false,
     count: cars.length,
     capacity,
+    isRandom: false,
+    randomizerConfig: null,
   };
 }
 

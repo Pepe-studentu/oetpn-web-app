@@ -19,6 +19,7 @@ import type {
 } from '../models/guards';
 import type { Activation } from '../models/guards';
 import type { ExecutionContext } from './activationExecutor';
+import { RNG } from './rng';
 
 /**
  * Helper function to execute activations in tests.
@@ -944,6 +945,7 @@ describe('Activation Executor', () => {
 
       // Simulate hasCarForMe matching 'north' target
       const context: ExecutionContext = {
+        rng: new RNG(),
         matchedCarTarget: 'north',
         transitionTags: ['north', 'south'],
       };
@@ -974,6 +976,7 @@ describe('Activation Executor', () => {
       };
 
       const context: ExecutionContext = {
+        rng: new RNG(),
         matchedCarTarget: 'north',
         transitionTags: ['north'],
       };
@@ -999,6 +1002,7 @@ describe('Activation Executor', () => {
 
       // No transition tags
       const context: ExecutionContext = {
+        rng: new RNG(),
         transitionTags: [],
       };
 
@@ -1023,6 +1027,7 @@ describe('Activation Executor', () => {
 
       // Transition has tags but no matchedCarTarget set
       const context: ExecutionContext = {
+        rng: new RNG(),
         transitionTags: ['north'],
         // matchedCarTarget is undefined
       };

@@ -120,10 +120,6 @@ const GuardsList: React.FC<GuardsListProps> = ({
                 className="guard-card"
               >
                 <div className="guard-info">
-                  {guard.description && (
-                    <div className="guard-description">{guard.description}</div>
-                  )}
-
                   <div className="guard-condition">
                     <strong>IF:</strong>{' '}
                     <code>{truncateText(guard.condition.text, 60)}</code>

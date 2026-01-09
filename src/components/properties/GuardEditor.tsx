@@ -69,13 +69,6 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
     // Note: Don't reset validation states here - let child components re-validate
   }, [guard, inputCount]);
 
-  const handleDescriptionChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setEditedGuard({
-      ...editedGuard,
-      description: e.target.value,
-    });
-  };
-
   const handleConditionChange = (condition: Condition) => {
     setEditedGuard({
       ...editedGuard,
@@ -160,17 +153,17 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
         </div>
 
         <div className="guard-editor-content">
-          {/* Description */}
-          <div className="form-section">
-            <label htmlFor="guard-description">Description (optional):</label>
-            <input
-              id="guard-description"
-              type="text"
-              placeholder="e.g., Default: move tokens when place has tokens"
-              value={editedGuard.description || ''}
-              onChange={handleDescriptionChange}
-            />
-          </div>
+          {/* Input places hint */}
+          {inputPlaces.length > 0 && (
+            <div className="input-places-hint">
+              <span className="hint-label">Input place names:</span>
+              {inputPlaces.map((place, i) => (
+                <span key={place.placeId} className="place-ref">
+                  {i + 1}: {place.placeName}
+                </span>
+              ))}
+            </div>
+          )}
 
           {/* Condition */}
           <div className="form-section">

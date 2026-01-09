@@ -177,6 +177,6 @@ export const executeSetCarTargets: ExecutorFn = (
 
   // Add modified car to each target output
   targetOutputs.forEach((output) => {
-    addTokensToOutput(output, [modifiedCar], context.rng);
+    addTokensToOutput(output, [modifiedCar], context?.rng);
   });
 };

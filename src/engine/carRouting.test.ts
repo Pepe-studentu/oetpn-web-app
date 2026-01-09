@@ -12,6 +12,7 @@ import { createCarPlace, createCar, createStringPlace } from '../__tests__/fixtu
 import type { PlaceData, TransitionData, ArcData } from '../types';
 import type { Guard, Condition } from '../models/guards';
 import type { MoveActivation } from '../activations';
+import { RNG } from '../utils/rng';
 
 /**
  * Helper: Create a minimal Petri net for testing
@@ -29,6 +30,7 @@ function createTestNet(
     networkMessageQueue: [],
     currentTick: 0,
     netId: 'test-net',
+    rng: new RNG(),
   };
 }
 
@@ -353,6 +355,7 @@ describe('Car Routing', () => {
         networkMessageQueue: tick1.networkMessageQueue,
         currentTick: 1,
         netId: 'test-net',
+        rng: new RNG(),
       });
 
       // After tick 2:

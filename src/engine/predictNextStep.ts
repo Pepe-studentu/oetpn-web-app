@@ -12,6 +12,7 @@
 import type { PlaceData, TransitionData, ArcData } from '../types';
 import type { ExecutionEntry, QueuedNetworkMessage } from './types';
 import { executeTick, type TickInput } from './executeTick';
+import { RNG } from '../utils/rng';
 
 /**
  * Result of predicting the next step
@@ -62,6 +63,7 @@ export function predictNextStep(
     currentTick,
     netId,
     sendMessage: undefined, // Don't actually send messages
+    rng: new RNG(),
   };
 
   // Clone and simulate

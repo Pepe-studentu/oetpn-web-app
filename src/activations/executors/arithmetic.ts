@@ -109,7 +109,7 @@ function executeArithmetic(
   // Output to target outputs (using addTokensToOutput for FIFO overflow handling)
   const resultToken: Token = { type: firstTokenType, value: result };
   targetOutputs.forEach((outputPlace) => {
-    addTokensToOutput(outputPlace, [resultToken], context.rng);
+    addTokensToOutput(outputPlace, [resultToken], context?.rng);
   });
 }
 

@@ -24,6 +24,7 @@ import './App.css';
 
 function App() {
   const [bottomHeight, setBottomHeight] = useState(15); // percentage
+  const [bottomCollapsed, setBottomCollapsed] = useState(false);
   const [topCollapsed, setTopCollapsed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef(false);
@@ -377,8 +378,9 @@ function App() {
   }, [hasUnsavedChanges]);
 
   const topHeight = topCollapsed ? 0 : 9;
-  const handleHeight = 0.5; // Resize handle ~4px out of ~800px viewport
-  const middleHeight = 100 - topHeight - bottomHeight - handleHeight;
+  const handleHeight = bottomCollapsed ? 0 : 0.5; // Resize handle ~4px out of ~800px viewport
+  const effectiveBottomHeight = bottomCollapsed ? 4 : bottomHeight; // Keep 4% for collapsed indicator visibility
+  const middleHeight = 100 - topHeight - effectiveBottomHeight - handleHeight;
 
   return (
     <ReactFlowProvider>
@@ -386,7 +388,7 @@ function App() {
         className="app-grid"
         ref={containerRef}
         style={{
-          gridTemplateRows: `${topHeight}% ${middleHeight}% ${handleHeight}% ${bottomHeight}%`,
+          gridTemplateRows: `${topHeight}% ${middleHeight}% ${handleHeight}% ${effectiveBottomHeight}%`,
         }}
       >
         {/* Top Panel - Collapsible */}
@@ -460,18 +462,30 @@ function App() {
         </div>
 
         {/* Resize Handle */}
-        <div
-          className="resize-handle horizontal"
-          onMouseDown={handleMouseDown}
-        />
-
-        {/* Bottom Panel */}
-        <div className="bottom-panel-container">
-          <BottomPanel
-            logs={simulator.logs}
-            currentTick={simulator.simulationState.currentTick}
+        {!bottomCollapsed && (
+          <div
+            className="resize-handle horizontal"
+            onMouseDown={handleMouseDown}
           />
-        </div>
+        )}
+
+        {/* Bottom Panel - Collapsible */}
+        {!bottomCollapsed && (
+          <div className="bottom-panel-container">
+            <BottomPanel
+              logs={simulator.logs}
+              currentTick={simulator.simulationState.currentTick}
+              onToggleCollapse={() => setBottomCollapsed(true)}
+            />
+          </div>
+        )}
+
+        {/* Collapsed bottom panel indicator */}
+        {bottomCollapsed && (
+          <div className="bottom-panel-collapsed" onClick={() => setBottomCollapsed(false)}>
+            ▲ Show Logs
+          </div>
+        )}
       </div>
     </ReactFlowProvider>
   );
