@@ -69,22 +69,15 @@ export const executeMove: ExecutorFn = (
     const clonedTokens = tokensToMove.map((token) => {
       const cloned = cloneToken(token);
 
-      // Handle car target consumption: remove the matched target if this is a car token
+      // Handle car target consumption: if transition is tagged, remove first target from car tokens
       if (cloned.type === 'car' &&
           cloned.value.targets &&
           cloned.value.targets.length > 0 &&
-          context?.matchedCarTarget &&
           context?.transitionTags &&
           context.transitionTags.length > 0) {
-
-        // Find the first occurrence of the matched target and remove it
-        const targetIndex = cloned.value.targets.indexOf(context.matchedCarTarget);
-        if (targetIndex !== -1) {
-          cloned.value.targets.splice(targetIndex, 1);
-          } else {
-          }
-      } else {
-        }
+        // Remove the first target (user's responsibility to ensure car should pass through)
+        cloned.value.targets.shift();
+      }
 
       return cloned;
     });

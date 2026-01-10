@@ -63,7 +63,7 @@ function createMoveActivation(): MoveActivation {
 function createCarRoutingGuard(activation: MoveActivation): Guard {
   return {
     id: `guard-${Math.random()}`,
-    condition: createCondition('$1.hasCarForMe'),
+    condition: createCondition('$1[0].isForMe'),
     activations: [activation],
   };
 }

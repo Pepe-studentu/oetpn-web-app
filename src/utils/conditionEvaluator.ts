@@ -136,31 +136,27 @@ function evaluatePropertyAccess(
 
   // Place-level properties
   if (node.object.type === 'PlaceReference') {
-    return evaluatePlaceProperty(object, node.property, context);
+    return evaluatePlaceProperty(object, node.property);
   }
 
   // Token-level properties
   if (node.object.type === 'TokenAccess') {
-    return evaluateTokenProperty(object, node.property);
+    return evaluateTokenProperty(object, node.property, context);
   }
 
   throw new Error(`Invalid property access on ${(node.object as ASTNode).type}`);
 }
 
 /**
- * Evaluate place properties (.count, .hasCarForMe)
+ * Evaluate place properties (.count, .full)
  */
 function evaluatePlaceProperty(
   place: any,
-  property: string,
-  context: EvaluationContext
+  property: string
 ): any {
   switch (property) {
     case 'count':
       return place.count;
-
-    case 'hasCarForMe':
-      return evaluateHasCarForMe(place, context.transition, context);
 
     case 'full':
       // Check if place is at capacity
@@ -175,11 +171,11 @@ function evaluatePlaceProperty(
 }
 
 /**
- * Evaluate token properties (.model, .isBus, etc. for Car tokens)
- * 
+ * Evaluate token properties (.model, .isBus, .isForMe, etc. for Car tokens)
+ *
  * Returns false if the token value is a sentinel (non-existent token).
  */
-function evaluateTokenProperty(tokenValue: any, property: string): any {
+function evaluateTokenProperty(tokenValue: any, property: string, context: EvaluationContext): any {
   // Check for sentinel value (non-existent token)
   if (typeof tokenValue === 'object' && tokenValue !== null && tokenValue.__nonExistentToken) {
     console.warn(
@@ -216,6 +212,23 @@ function evaluateTokenProperty(tokenValue: any, property: string): any {
         return tokenValue.isPriority;
       case 'targets':
         return tokenValue.targets;
+      case 'isForMe':
+        // Check if this car's first target matches any of the transition's tags
+        const transition = context.transition;
+
+        // Untagged transitions: any car can pass
+        if (!transition.tags || transition.tags.length === 0) {
+          return true;
+        }
+
+        // Check if car's first target matches any transition tag
+        if (tokenValue.targets && tokenValue.targets.length > 0) {
+          const firstTarget = tokenValue.targets[0];
+          return transition.tags.includes(firstTarget);
+        }
+
+        // No targets means car doesn't match
+        return false;
       default:
         throw new Error(`Unknown Car property: ${property}`);
     }
@@ -227,49 +240,6 @@ function evaluateTokenProperty(tokenValue: any, property: string): any {
   );
 }
 
-/**
- * Evaluate hasCarForMe - checks if the first car in the place can pass through this transition
- *
- * Rules:
- * - If transition has no tags: any car can pass (return true if count > 0)
- * - If transition has tags: check the first car's FIRST target
- *   - If first car's first target matches a transition tag, return true
- *   - Otherwise, return false
- */
-function evaluateHasCarForMe(place: any, transition: any, context: any): boolean {
-  // Empty place - no cars available
-  if (place.count === 0) {
-    return false;
-  }
-
-  // Only valid for Car-type places
-  if (place.type !== 'car') {
-    throw new Error(
-      `hasCarForMe property only valid on Car places, got ${place.type}`
-    );
-  }
-
-  // Untagged transitions: any car can pass
-  if (!transition.tags || transition.tags.length === 0) {
-    return place.count > 0;
-  }
-
-  // Check only the first car's FIRST target for a match
-  if (place.tokens.length > 0) {
-    const firstCar = place.tokens[0].value;
-    if (firstCar.targets && firstCar.targets.length > 0) {
-      // Check only the first target of the first car
-      const firstTarget = firstCar.targets[0];
-      if (transition.tags.includes(firstTarget)) {
-        // Store the matched target in context for later consumption
-        context.matchedCarTarget = firstTarget;
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
 
 /**
  * Evaluate binary operations (+, -, *, /, %, >, <, ==, !=, &&, ||)

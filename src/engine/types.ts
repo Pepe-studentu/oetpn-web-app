@@ -22,7 +22,6 @@ export interface ExecutionEntry {
   remainingDelay: number;          // Ticks until execution (0 = ready to fire)
   tempMarking: TempMarking;        // Booked tokens from input places
   inputPlaceIds: string[];         // IDs of input places, sorted by arc priority (for token restoration)
-  matchedCarTarget?: string;       // Car target matched by hasCarForMe (for consumption during Move)
 }
 
 /**

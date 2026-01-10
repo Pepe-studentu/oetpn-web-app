@@ -37,6 +37,7 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
     guard || createNewGuard(inputCount)
   );
   const [pendingSave, setPendingSave] = useState(false);
+  const [isConditionValid, setIsConditionValid] = useState(false);
 
   // Ref to ActivationsList for auto-save functionality
   const activationsListRef = useRef<ActivationsListRef>(null);
@@ -45,25 +46,22 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
   useEffect(() => {
     if (pendingSave) {
       // Check validation with the updated guard state
-      const conditionValid =
-        editedGuard.condition.ast !== null &&
-        editedGuard.condition.text.trim() !== '';
       const activationsValid = editedGuard.activations.length > 0;
 
-      if (conditionValid && activationsValid) {
+      if (isConditionValid && activationsValid) {
         onSave(editedGuard);
         setPendingSave(false);
       } else {
         // Show error to user
         const errors: string[] = [];
-        if (!conditionValid) errors.push('• Condition is empty or invalid');
+        if (!isConditionValid) errors.push('• Condition is empty, has parse errors, or has topology validation errors');
         if (!activationsValid) errors.push('• At least one activation is required');
 
         alert('Cannot save guard:\n\n' + errors.join('\n'));
         setPendingSave(false);
       }
     }
-  }, [pendingSave, editedGuard, onSave]);
+  }, [pendingSave, editedGuard, isConditionValid, onSave]);
 
   // Reset state when guard prop changes
   useEffect(() => {
@@ -111,12 +109,9 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
     }
 
     // Validate guard
-    const conditionValid =
-      editedGuard.condition.ast !== null &&
-      editedGuard.condition.text.trim() !== '';
     const activationsValid = editedGuard.activations.length > 0;
 
-    if (conditionValid && activationsValid && onSaveAsCopy) {
+    if (isConditionValid && activationsValid && onSaveAsCopy) {
       // Create a copy with a new ID
       const guardCopy: Guard = {
         ...editedGuard,
@@ -126,7 +121,7 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
     } else {
       // Show error to user
       const errors: string[] = [];
-      if (!conditionValid) errors.push('• Condition is empty or invalid');
+      if (!isConditionValid) errors.push('• Condition is empty, has parse errors, or has topology validation errors');
       if (!activationsValid) errors.push('• At least one activation is required');
 
       alert('Cannot save guard:\n\n' + errors.join('\n'));
@@ -175,6 +170,7 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
               onChange={handleConditionChange}
               inputPlaces={inputPlaces}
               autoFocus={!guard}
+              onValidationChange={setIsConditionValid}
             />
           </div>
 

@@ -63,7 +63,6 @@ interface EnabledTransition {
   guard: Guard;
   inputs: PlaceData[];       // Input places in arc priority order
   inputPlaceIds: string[];   // For tracking
-  matchedCarTarget?: string;
   resolvedDelay: number;
 }
 
@@ -77,7 +76,6 @@ interface BookedExecution {
   guard: Guard;
   bookedInputs: BookedInput[];
   inputPlaceIds: string[];
-  matchedCarTarget?: string;
   transitionTags: string[];
 }
 
@@ -96,7 +94,6 @@ interface ScheduledTransition {
   guardId: string;
   remainingDelay: number;
   inputPlaceIds: string[];
-  matchedCarTarget?: string;
 }
 
 const MAX_CASCADE_DEPTH = 100;
@@ -217,7 +214,6 @@ export function executeTick(input: TickInput): TickOutput {
     remainingDelay: s.remainingDelay,
     tempMarking: new Map(), // Empty - non-booking mode
     inputPlaceIds: s.inputPlaceIds,
-    matchedCarTarget: s.matchedCarTarget,
   }));
 
   // LOG FINAL STATE
@@ -287,7 +283,6 @@ function checkAllTransitions(
           guard: result.guard,
           inputs: result.inputs,
           inputPlaceIds,
-          matchedCarTarget: result.matchedCarTarget,
           resolvedDelay: 0,
         });
 
@@ -301,7 +296,6 @@ function checkAllTransitions(
           guardId: result.guard.id,
           remainingDelay: resolvedDelay,
           inputPlaceIds,
-          matchedCarTarget: result.matchedCarTarget,
         });
 
         logMessage(logs, tick, 'info', 'transition',
@@ -364,7 +358,7 @@ function getConsumedTokens(
 // ============================================================================
 
 function bookTokensForExecution(enabled: EnabledTransition[]): BookedExecution[] {
-  return enabled.map(({ transition, guard, inputs, inputPlaceIds, matchedCarTarget }) => ({
+  return enabled.map(({ transition, guard, inputs, inputPlaceIds }) => ({
     transitionId: transition.id,
     transitionName: transition.name,
     guard,
@@ -376,7 +370,6 @@ function bookTokensForExecution(enabled: EnabledTransition[]): BookedExecution[]
       isConstant: place.isConstant ?? false,
     })),
     inputPlaceIds,
-    matchedCarTarget,
     transitionTags: transition.tags,
   }));
 }
@@ -489,7 +482,6 @@ function executeSingleTransition(
     rng,
     sendMessage,
     netId,
-    matchedCarTarget: exec.matchedCarTarget,
     transitionTags: exec.transitionTags,
   };
 
@@ -549,7 +541,6 @@ function processScheduledTransitions(
           guard: result.guard,
           inputs: result.inputs,
           inputPlaceIds: result.inputs.map(p => p.id),
-          matchedCarTarget: result.matchedCarTarget,
           resolvedDelay: 0,
         });
         logMessage(logs, tick, 'info', 'transition',
@@ -566,7 +557,6 @@ function processScheduledTransitions(
         guardId: entry.guardId,
         remainingDelay: entry.remainingDelay,
         inputPlaceIds: entry.inputPlaceIds,
-        matchedCarTarget: entry.matchedCarTarget,
       });
     }
   }

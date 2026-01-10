@@ -67,7 +67,6 @@ function getExpressionType(node: Expression, inputMap: Map<number, InputPlaceInf
       // Place-level properties
       if (propAccess.object.type === 'PlaceReference') {
         if (property === 'count') return 'number';
-        if (property === 'hasCarForMe') return 'boolean';
         if (property === 'full') return 'boolean';
       }
 
@@ -75,7 +74,7 @@ function getExpressionType(node: Expression, inputMap: Map<number, InputPlaceInf
       if (propAccess.object.type === 'TokenAccess') {
         if (property === 'model' || property === 'color') return 'string';
         if (property === 'number') return 'number';
-        if (property === 'isBus' || property === 'isTaxi' || property === 'isPriority') return 'boolean';
+        if (property === 'isBus' || property === 'isTaxi' || property === 'isPriority' || property === 'isForMe') return 'boolean';
         if (property === 'targets') return 'array';
         if (property === 'value') return 'number'; // Fuzzy token value
       }
@@ -183,16 +182,9 @@ export function validateConditionTopology(
           // .count and .full are valid for all places
           if (property === 'count' || property === 'full') {
             // Valid
-          } else if (property === 'hasCarForMe') {
-            // Only valid for Car places
-            if (placeInfo.placeType !== 'car') {
-              errors.push({
-                message: `$${inputNumber}.hasCarForMe - Property 'hasCarForMe' is only valid for Car-type places. Input${inputNumber} (${placeInfo.placeName}) is type '${placeInfo.placeType}'.`,
-              });
-            }
           } else {
             errors.push({
-              message: `$${inputNumber}.${property} - Unknown place-level property '${property}'. Valid: 'count', 'full', 'hasCarForMe' (for Car places).`,
+              message: `$${inputNumber}.${property} - Unknown place-level property '${property}'. Valid: 'count', 'full'.`,
             });
           }
         }
@@ -200,7 +192,7 @@ export function validateConditionTopology(
         // Token-level properties
         if (propAccess.object.type === 'TokenAccess') {
           // Car token properties
-          const carProps = ['model', 'color', 'targets', 'isBus', 'isTaxi', 'isPriority'];
+          const carProps = ['model', 'color', 'targets', 'isBus', 'isTaxi', 'isPriority', 'isForMe'];
 
           if (carProps.includes(property)) {
             if (placeInfo.placeType !== 'car') {
@@ -444,8 +436,8 @@ export function getAvailableReferences(inputPlaces: InputPlaceInfo[]): string[] 
 
     // Add available properties based on type
     if (info.placeType === 'car') {
-      refs.push(`  • $${info.number}.count, $${info.number}.full, $${info.number}.hasCarForMe`);
-      refs.push(`  • $${info.number}[i].model, .number, .color, .isBus, .isTaxi, .isPriority, .targets`);
+      refs.push(`  • $${info.number}.count, $${info.number}.full`);
+      refs.push(`  • $${info.number}[i].model, .number, .color, .isBus, .isTaxi, .isPriority, .isForMe, .targets`);
     } else if (info.placeType === 'fuzzy') {
       refs.push(`  • $${info.number}.count, $${info.number}.full`);
       refs.push(`  • $${info.number}[i].value`);

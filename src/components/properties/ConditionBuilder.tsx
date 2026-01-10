@@ -231,9 +231,6 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
               <li>
                 <code>.full</code> - Place at capacity (e.g., <code>$1.full</code> or <code>!$2.full</code>)
               </li>
-              <li>
-                <code>.hasCarForMe</code> - Car routing (e.g., <code>$1.hasCarForMe</code>)
-              </li>
             </ul>
 
             <h4>Token Properties (Car type)</h4>
@@ -243,6 +240,9 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
               </li>
               <li>
                 <code>.isBus</code>, <code>.isTaxi</code>, <code>.isPriority</code>
+              </li>
+              <li>
+                <code>.isForMe</code> - Car routing (e.g., <code>$1[0].isForMe</code>)
               </li>
               <li>
                 <code>.targets</code> - Array of route targets
@@ -274,7 +274,7 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
                 <code>$1[0] &gt; 5.5 &amp;&amp; $2.count &lt; 10</code> - Compound condition
               </li>
               <li>
-                <code>$1.hasCarForMe</code> - Car routing
+                <code>$1[0].isForMe</code> - Car routing
               </li>
               <li>
                 <code>$1[0] + $2[0] &gt; 100</code> - Arithmetic

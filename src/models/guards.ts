@@ -83,13 +83,13 @@ export interface TokenAccess extends ASTNode {
 }
 
 /**
- * Property access: $1.count, $1[0].model, $2.hasCarForMe
+ * Property access: $1.count, $1[0].model, $2[0].isForMe
  * Accesses properties on places or tokens
  */
 export interface PropertyAccess extends ASTNode {
   type: 'PropertyAccess';
   object: PlaceReference | TokenAccess;
-  property: string; // 'count', 'hasCarForMe', 'model', 'isBus', etc.
+  property: string; // 'count', 'full', 'model', 'isBus', 'isForMe', etc.
 }
 
 /**
@@ -130,7 +130,7 @@ export type Expression =
 
 /**
  * Condition: text-based expression that evaluates to boolean
- * Examples: "$1.count > 0", "$1[0] > 5.5 && $2.hasCarForMe"
+ * Examples: "$1.count > 0", "$1[0] > 5.5 && $2[0].isForMe"
  */
 export interface Condition {
   id: string;
@@ -169,15 +169,12 @@ export interface EvaluationContext {
     type: string;
     tokens: any[];
     count: number;
-    hasCarForMe?: boolean;
   }[];
   transition: {
     id: string;
     name: string;
     tags: string[];
   };
-  /** Matched car target for consumption (set when hasCarForMe evaluates to true) */
-  matchedCarTarget?: string;
 }
 
 // ============================================================================

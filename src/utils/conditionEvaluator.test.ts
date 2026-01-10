@@ -283,82 +283,10 @@ describe('Condition Evaluator', () => {
     });
   });
 
-  describe('hasCarForMe Property', () => {
-    it('should return false for empty Car place', () => {
-      const emptyCarPlace = createCarPlace('p1', 'EmptyCars', []);
-      const context = createContext([emptyCarPlace]);
-      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(false);
-    });
-
-    it('should return true for untagged transition with cars', () => {
-      const context = createContext([mockPlaces.carQueue], []); // No tags
-      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(true);
-    });
-
-    it('should return true when car target matches transition tag', () => {
-      const carPlace = createCarPlace('p1', 'Cars', [
-        createCar('CarA', ['Station1', 'Station2']),
-      ]);
-      const context = createContext([carPlace], ['Station1']);
-      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(true);
-    });
-
-    it('should return false when no car targets match transition tags', () => {
-      const carPlace = createCarPlace('p1', 'Cars', [
-        createCar('CarA', ['Station1', 'Station2']),
-      ]);
-      const context = createContext([carPlace], ['Station3']);
-      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(false);
-    });
-
-    it('should only check first target of first car', () => {
-      const carPlace = createCarPlace('p1', 'Cars', [
-        createCar('CarA', ['Station1', 'Station2']),
-      ]);
-      const context = createContext([carPlace], ['Station1']); // Only first target is checked
-      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(true);
-    });
-
-    it('should check only first car, not any car', () => {
-      const carPlace = createCarPlace('p1', 'Cars', [
-        createCar('CarA', ['Station1']),
-        createCar('CarB', ['Station2']),
-        createCar('CarC', ['Station3']),
-      ]);
-      const context = createContext([carPlace], ['Station2']);
-      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(false); // Only first car (CarA) checked, not CarB
-    });
-
-    it('should not match if first target is not in transition tags', () => {
-      const carPlace = createCarPlace('p1', 'Cars', [
-        createCar('CarA', ['Station1', 'Station2', 'Station3']),
-        createCar('CarB', ['Station4']),
-      ]);
-      const context = createContext([carPlace], ['Station2', 'Station3']); // Station2 and Station3 exist but not Station1
-      expect(parseAndEvaluate('$1.hasCarForMe', context)).toBe(false); // First target (Station1) doesn't match
-    });
-
-    it('should throw on non-Car place', () => {
-      const context = createContext([mockPlaces.temperature]);
-      const ast = parseCondition('$1.hasCarForMe');
-      expect(() => evaluateCondition(ast, context)).toThrow(
-        /hasCarForMe property only valid on Car places/
-      );
-    });
-
-    it('should store first target in context when it matches', () => {
-      const carPlace = createCarPlace('p1', 'Cars', [
-        createCar('CarA', ['Station1', 'Station2', 'Station3']),
-      ]);
-      const context = createContext([carPlace], ['Station1']);
-      const ast = parseCondition('$1.hasCarForMe');
-      const result = evaluateCondition(ast, context);
-
-      expect(result).toBe(true);
-      expect(context.matchedCarTarget).toBe('Station1'); // First target is stored
-    });
-
-  });
+  // NOTE: the previous place-level matching property `hasCarForMe` has been
+  // removed in favor of token-level `isForMe` on Car tokens. Tests that relied
+  // on `$1.hasCarForMe` are intentionally removed — routing logic should now
+  // be expressed against the first token, e.g. `$1[0].isForMe`.
 
   describe('Car Routing Condition', () => {
     it('should evaluate complex Car routing condition', () => {
@@ -366,7 +294,7 @@ describe('Condition Evaluator', () => {
         createCar('CarA', ['Station1'], { isBus: true }),
       ]);
       const context = createContext([carPlace], ['Station1']);
-      expect(parseAndEvaluate('$1.hasCarForMe && $1[0].isBus', context)).toBe(true);
+      expect(parseAndEvaluate('$1[0].isForMe && $1[0].isBus', context)).toBe(true);
     });
 
     it('should handle hasCarForMe with additional conditions', () => {
@@ -375,7 +303,7 @@ describe('Condition Evaluator', () => {
         createCar('CarB', ['Station1']),
       ]);
       const context = createContext([carPlace], ['Station1']);
-      expect(parseAndEvaluate('$1.hasCarForMe && $1.count >= 2', context)).toBe(true);
+      expect(parseAndEvaluate('$1[0].isForMe && $1.count >= 2', context)).toBe(true);
     });
   });
 
