@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { Guard } from '../../models/guards';
-import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
+import type { InputPlaceInfo, OutputPlaceInfo } from '../../activations/types';
 import { formatActivation } from '../../activations/utils';
 import GuardEditor from './GuardEditor';
 import './GuardsList.css';
@@ -12,6 +12,7 @@ interface GuardsListProps {
   outputCount: number;
   transitionId: string;
   inputPlaces: InputPlaceInfo[];
+  outputPlaces?: OutputPlaceInfo[];
 }
 
 const GuardsList: React.FC<GuardsListProps> = ({
@@ -21,6 +22,7 @@ const GuardsList: React.FC<GuardsListProps> = ({
   outputCount,
   transitionId,
   inputPlaces,
+  outputPlaces,
 }) => {
   const [editingGuardId, setEditingGuardId] = useState<string | null>(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -130,7 +132,7 @@ const GuardsList: React.FC<GuardsListProps> = ({
                     <ul className="activation-list">
                       {guard.activations.map((activation) => (
                         <li key={activation.id}>
-                          {formatActivation(activation, inputPlaces)}
+                          {formatActivation(activation, inputPlaces, outputPlaces)}
                         </li>
                       ))}
                     </ul>
@@ -191,6 +193,7 @@ const GuardsList: React.FC<GuardsListProps> = ({
           outputCount={outputCount}
           transitionId={transitionId}
           inputPlaces={inputPlaces}
+          outputPlaces={outputPlaces}
         />
       )}
     </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import type { Node, Edge } from 'reactflow';
 import type { TransitionData, PlaceData } from '../../types';
+import type { OutputPlaceInfo } from '../../activations/types';
 import GuardsList from './GuardsList';
 import './TransitionProperties.css';
 
@@ -81,6 +82,27 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
       return {
         number: index + 1, // 1-based input numbering
         placeId: arc.source,
+        placeName: placeNode?.data.name || 'Unknown',
+        placeType: placeNode?.data.type || 'integer',
+      };
+    });
+
+    return result;
+  }, [node.id, edges, nodes]);
+
+  // Memoize output places calculation to avoid recalculation on every render
+  const outputPlaces = useMemo(() => {
+    // Find all output arcs (edges originating from this transition)
+    const outputArcs = edges
+      .filter((e) => e.source === node.id)
+      .sort((a, b) => (a.data?.priority || 0) - (b.data?.priority || 0)); // Sort by priority
+
+    const result: OutputPlaceInfo[] = outputArcs.map((arc, index) => {
+      const placeNode = nodes.find((n) => n.id === arc.target) as Node<PlaceData> | undefined;
+
+      return {
+        number: index + 1, // 1-based output numbering
+        placeId: arc.target,
         placeName: placeNode?.data.name || 'Unknown',
         placeType: placeNode?.data.type || 'integer',
       };
@@ -177,6 +199,7 @@ const TransitionProperties: React.FC<TransitionPropertiesProps> = ({ node, onUpd
           outputCount={outputCount}
           transitionId={node.id}
           inputPlaces={inputPlaces}
+          outputPlaces={outputPlaces}
         />
       </div>
     </div>

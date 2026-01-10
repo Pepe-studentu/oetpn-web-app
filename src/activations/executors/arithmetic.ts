@@ -27,8 +27,8 @@ function executeArithmetic(
   context: any,
   operation: 'Add' | 'Sub' | 'Multiply'
 ): void {
-  if (activation.inputs.length < 2) {
-    throw new Error(`${operation} operation requires at least 2 inputs`);
+  if (activation.inputs.length < 1) {
+    throw new Error(`${operation} operation requires at least 1 input`);
   }
 
   if (outputs.length === 0) {
@@ -58,47 +58,96 @@ function executeArithmetic(
     }
 
     const place = frozenInputs[inputIndex];
-    const tokenIndex = inputRef.tokenIndex ?? 0;
 
-    if (tokenIndex < 0 || tokenIndex >= place.tokens.length) {
-      throw new Error(
-        `Cannot access token [${tokenIndex}] in ${place.name} (has ${place.tokens.length} tokens)`
-      );
-    }
+    // Handle "all tokens" case (tokenIndex is undefined)
+    if (inputRef.tokenIndex === undefined) {
+      // Process all tokens in this place
+      if (place.tokens.length === 0) {
+        throw new Error(
+          `Cannot process all tokens from ${place.name} (place is empty)`
+        );
+      }
 
-    const token = place.tokens[tokenIndex];
-    const value = token.value;
+      for (let tokenIdx = 0; tokenIdx < place.tokens.length; tokenIdx++) {
+        const token = place.tokens[tokenIdx];
+        const value = token.value;
 
-    if (typeof value !== 'number') {
-      throw new Error(
-        `${operation} operation requires numeric tokens, got ${typeof value} in ${place.name}[${tokenIndex}]`
-      );
-    }
-
-    // Apply operation
-    switch (operation) {
-      case 'Add':
-        result += value;
-        break;
-      case 'Sub':
-        if (i === 0) {
-          result = value;
-        } else {
-          result -= value;
+        if (typeof value !== 'number') {
+          throw new Error(
+            `${operation} operation requires numeric tokens, got ${typeof value} in ${place.name}[${tokenIdx}]`
+          );
         }
-        break;
-      case 'Multiply':
-        result *= value;
-        break;
-    }
 
-    // Track first token type for output
-    if (i === 0) {
-      firstTokenType = token.type as 'integer' | 'float';
-    }
+        // Apply operation for each token
+        switch (operation) {
+          case 'Add':
+            result += value;
+            break;
+          case 'Sub':
+            // For subtract with all tokens, we subtract each token
+            if (i === 0 && tokenIdx === 0) {
+              result = value;
+            } else {
+              result -= value;
+            }
+            break;
+          case 'Multiply':
+            result *= value;
+            break;
+        }
 
-    // Mark for consumption
-    markForConsumption(snapshot, inputRef.number, tokenIndex);
+        // Track first token type for output
+        if (i === 0 && tokenIdx === 0) {
+          firstTokenType = token.type as 'integer' | 'float';
+        }
+
+        // Mark for consumption
+        markForConsumption(snapshot, inputRef.number, tokenIdx);
+      }
+    } else {
+      // Process single token (original behavior)
+      const tokenIndex = inputRef.tokenIndex;
+
+      if (tokenIndex < 0 || tokenIndex >= place.tokens.length) {
+        throw new Error(
+          `Cannot access token [${tokenIndex}] in ${place.name} (has ${place.tokens.length} tokens)`
+        );
+      }
+
+      const token = place.tokens[tokenIndex];
+      const value = token.value;
+
+      if (typeof value !== 'number') {
+        throw new Error(
+          `${operation} operation requires numeric tokens, got ${typeof value} in ${place.name}[${tokenIndex}]`
+        );
+      }
+
+      // Apply operation
+      switch (operation) {
+        case 'Add':
+          result += value;
+          break;
+        case 'Sub':
+          if (i === 0) {
+            result = value;
+          } else {
+            result -= value;
+          }
+          break;
+        case 'Multiply':
+          result *= value;
+          break;
+      }
+
+      // Track first token type for output
+      if (i === 0) {
+        firstTokenType = token.type as 'integer' | 'float';
+      }
+
+      // Mark for consumption
+      markForConsumption(snapshot, inputRef.number, tokenIndex);
+    }
   }
 
   // Get target outputs (filtered or all - defaults to first output for backward compatibility)

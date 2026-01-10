@@ -40,11 +40,11 @@ export const activationRegistry: ActivationRegistry = {
     execute: executeMove,
     infoMessage: 'Moves tokens from input to selected outputs (or all outputs if none specified)',
 
-    formatDisplay: (activation, inputPlaces) => {
+    formatDisplay: (activation, inputPlaces, outputPlaces) => {
       const move = activation as MoveActivation;
       const placeName = getInputPlaceName(move.input.number, inputPlaces);
       const idx = move.input.tokenIndex !== undefined ? `[${move.input.tokenIndex}]` : '';
-      const outputTarget = formatOutputs(move.outputs);
+      const outputTarget = formatOutputs(move.outputs, outputPlaces);
       return `Move(${placeName}${idx}) → ${outputTarget}`;
     },
 
@@ -102,11 +102,11 @@ export const activationRegistry: ActivationRegistry = {
     execute: executeCopy,
     infoMessage: 'Copies tokens to outputs without consuming from input',
 
-    formatDisplay: (activation, inputPlaces) => {
+    formatDisplay: (activation, inputPlaces, outputPlaces) => {
       const copy = activation as CopyActivation;
       const placeName = getInputPlaceName(copy.input.number, inputPlaces);
       const idx = copy.input.tokenIndex !== undefined ? `[${copy.input.tokenIndex}]` : '';
-      const outputTarget = formatOutputs(copy.outputs);
+      const outputTarget = formatOutputs(copy.outputs, outputPlaces);
       return `Copy(${placeName}${idx}) → ${outputTarget}`;
     },
 
@@ -149,15 +149,15 @@ export const activationRegistry: ActivationRegistry = {
     category: 'transfer',
     consumesInput: true,
     fields: [
-      { name: 'input', type: 'inputRef', required: true, showTokenIndex: false },
+      { name: 'input', type: 'inputRef', required: true, showTokenIndex: true },
     ],
     execute: executeConsumeInput,
     infoMessage: 'Consumes tokens from input without producing output',
 
-    formatDisplay: (activation, inputPlaces) => {
+    formatDisplay: (activation, inputPlaces, _outputPlaces) => {
       const consume = activation as ConsumeInputActivation;
       const placeName = getInputPlaceName(consume.input.number, inputPlaces);
-      const idx = consume.input.tokenIndex !== undefined ? `[${consume.input.tokenIndex}]` : '';
+      const idx = consume.input.tokenIndex !== undefined ? `[${consume.input.tokenIndex}]` : '[all]';
       return `ConsumeInput(${placeName}${idx}) → (no output)`;
     },
 
@@ -210,7 +210,7 @@ export const activationRegistry: ActivationRegistry = {
     execute: executeClear,
     infoMessage: 'Clears all tokens from all output places',
 
-    formatDisplay: (_activation, _inputPlaces) => {
+    formatDisplay: (_activation, _inputPlaces, _outputPlaces) => {
       return 'Clear() → All outputs';
     },
 
@@ -238,20 +238,22 @@ export const activationRegistry: ActivationRegistry = {
     consumesInput: true,
     requiresNumericInputs: true,
     fields: [
-      { name: 'inputs', type: 'inputRefList', minCount: 2 },
+      { name: 'inputs', type: 'inputRefList', minCount: 1 },
       { name: 'outputs', type: 'outputList' },
     ],
     execute: executeAdd,
     infoMessage: 'Adds numeric values and outputs to selected outputs (or first output if none specified)',
 
-    formatDisplay: (activation, inputPlaces) => {
+    formatDisplay: (activation, inputPlaces, outputPlaces) => {
       const arith = activation as ArithmeticActivation;
       const inputs = arith.inputs
-        .map((inp) => `${getInputPlaceName(inp.number, inputPlaces)}[${inp.tokenIndex ?? 0}]`)
+        .map((inp) => {
+          const placeName = getInputPlaceName(inp.number, inputPlaces);
+          const idx = inp.tokenIndex !== undefined ? `[${inp.tokenIndex}]` : '[all]';
+          return `${placeName}${idx}`;
+        })
         .join(', ');
-      const outputTarget = arith.outputs && arith.outputs.length > 0
-        ? `Output${arith.outputs.join(', Output')}`
-        : 'Output1';
+      const outputTarget = formatOutputs(arith.outputs, outputPlaces);
       return `Add(${inputs}) → ${outputTarget}`;
     },
 
@@ -259,8 +261,8 @@ export const activationRegistry: ActivationRegistry = {
       const errors: ValidationError[] = [];
       const arith = activation as ArithmeticActivation;
 
-      if (!arith.inputs || arith.inputs.length < 2) {
-        errors.push({ message: `Add: requires at least 2 inputs (has ${arith.inputs?.length ?? 0})` });
+      if (!arith.inputs || arith.inputs.length < 1) {
+        errors.push({ message: `Add: requires at least 1 input (has ${arith.inputs?.length ?? 0})` });
         return errors;
       }
 
@@ -315,20 +317,22 @@ export const activationRegistry: ActivationRegistry = {
     consumesInput: true,
     requiresNumericInputs: true,
     fields: [
-      { name: 'inputs', type: 'inputRefList', minCount: 2 },
+      { name: 'inputs', type: 'inputRefList', minCount: 1 },
       { name: 'outputs', type: 'outputList' },
     ],
     execute: executeSub,
     infoMessage: 'Subtracts values (first - rest) and outputs to selected outputs (or first output if none specified)',
 
-    formatDisplay: (activation, inputPlaces) => {
+    formatDisplay: (activation, inputPlaces, outputPlaces) => {
       const arith = activation as ArithmeticActivation;
       const inputs = arith.inputs
-        .map((inp) => `${getInputPlaceName(inp.number, inputPlaces)}[${inp.tokenIndex ?? 0}]`)
+        .map((inp) => {
+          const placeName = getInputPlaceName(inp.number, inputPlaces);
+          const idx = inp.tokenIndex !== undefined ? `[${inp.tokenIndex}]` : '[all]';
+          return `${placeName}${idx}`;
+        })
         .join(', ');
-      const outputTarget = arith.outputs && arith.outputs.length > 0
-        ? `Output${arith.outputs.join(', Output')}`
-        : 'Output1';
+      const outputTarget = formatOutputs(arith.outputs, outputPlaces);
       return `Sub(${inputs}) → ${outputTarget}`;
     },
 
@@ -336,8 +340,8 @@ export const activationRegistry: ActivationRegistry = {
       const errors: ValidationError[] = [];
       const arith = activation as ArithmeticActivation;
 
-      if (!arith.inputs || arith.inputs.length < 2) {
-        errors.push({ message: `Sub: requires at least 2 inputs (has ${arith.inputs?.length ?? 0})` });
+      if (!arith.inputs || arith.inputs.length < 1) {
+        errors.push({ message: `Sub: requires at least 1 input (has ${arith.inputs?.length ?? 0})` });
         return errors;
       }
 
@@ -392,20 +396,22 @@ export const activationRegistry: ActivationRegistry = {
     consumesInput: true,
     requiresNumericInputs: true,
     fields: [
-      { name: 'inputs', type: 'inputRefList', minCount: 2 },
+      { name: 'inputs', type: 'inputRefList', minCount: 1 },
       { name: 'outputs', type: 'outputList' },
     ],
     execute: executeMultiply,
     infoMessage: 'Multiplies numeric values and outputs to selected outputs (or first output if none specified)',
 
-    formatDisplay: (activation, inputPlaces) => {
+    formatDisplay: (activation, inputPlaces, outputPlaces) => {
       const arith = activation as ArithmeticActivation;
       const inputs = arith.inputs
-        .map((inp) => `${getInputPlaceName(inp.number, inputPlaces)}[${inp.tokenIndex ?? 0}]`)
+        .map((inp) => {
+          const placeName = getInputPlaceName(inp.number, inputPlaces);
+          const idx = inp.tokenIndex !== undefined ? `[${inp.tokenIndex}]` : '[all]';
+          return `${placeName}${idx}`;
+        })
         .join(', ');
-      const outputTarget = arith.outputs && arith.outputs.length > 0
-        ? `Output${arith.outputs.join(', Output')}`
-        : 'Output1';
+      const outputTarget = formatOutputs(arith.outputs, outputPlaces);
       return `Multiply(${inputs}) → ${outputTarget}`;
     },
 
@@ -413,8 +419,8 @@ export const activationRegistry: ActivationRegistry = {
       const errors: ValidationError[] = [];
       const arith = activation as ArithmeticActivation;
 
-      if (!arith.inputs || arith.inputs.length < 2) {
-        errors.push({ message: `Multiply: requires at least 2 inputs (has ${arith.inputs?.length ?? 0})` });
+      if (!arith.inputs || arith.inputs.length < 1) {
+        errors.push({ message: `Multiply: requires at least 1 input (has ${arith.inputs?.length ?? 0})` });
         return errors;
       }
 
@@ -475,7 +481,7 @@ export const activationRegistry: ActivationRegistry = {
     execute: executeSendOverNetwork,
     infoMessage: 'Sends tokens to another browser tab via BroadcastChannel',
 
-    formatDisplay: (activation, inputPlaces) => {
+    formatDisplay: (activation, inputPlaces, _outputPlaces) => {
       const send = activation as SendOverNetworkActivation;
       const placeName = getInputPlaceName(send.input.number, inputPlaces);
       const idx = send.input.tokenIndex !== undefined ? `[${send.input.tokenIndex}]` : '';
@@ -537,13 +543,13 @@ export const activationRegistry: ActivationRegistry = {
     execute: executeSetCarTargets,
     infoMessage: 'Takes car token and string token (comma-separated targets), outputs car with updated targets',
 
-    formatDisplay: (activation, inputPlaces) => {
+    formatDisplay: (activation, inputPlaces, outputPlaces) => {
       const setCar = activation as SetCarTargetsActivation;
       const carPlaceName = getInputPlaceName(setCar.carInput.number, inputPlaces);
       const carIdx = setCar.carInput.tokenIndex !== undefined ? `[${setCar.carInput.tokenIndex}]` : '';
       const stringPlaceName = getInputPlaceName(setCar.stringInput.number, inputPlaces);
       const stringIdx = setCar.stringInput.tokenIndex !== undefined ? `[${setCar.stringInput.tokenIndex}]` : '';
-      const outputTarget = formatOutputs(setCar.outputs);
+      const outputTarget = formatOutputs(setCar.outputs, outputPlaces);
       return `SetCarTargets(${carPlaceName}${carIdx}, ${stringPlaceName}${stringIdx}) → ${outputTarget}`;
     },
 

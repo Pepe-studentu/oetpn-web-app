@@ -1,6 +1,6 @@
 import { useState, useEffect, useImperativeHandle, forwardRef, useRef } from 'react';
 import type { Activation } from '../../models/guards';
-import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
+import type { InputPlaceInfo, OutputPlaceInfo } from '../../activations/types';
 import { validateActivations } from '../../utils/conditionTopologyValidator';
 import { formatActivation } from '../../activations/utils';
 import ActivationBuilder from './ActivationBuilder';
@@ -12,6 +12,7 @@ interface ActivationsListProps {
   inputCount: number;
   outputCount: number;
   inputPlaces: InputPlaceInfo[];
+  outputPlaces?: OutputPlaceInfo[];
   onValidationChange?: (isValid: boolean) => void; // Callback to notify parent of validation status
 }
 
@@ -25,6 +26,7 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
   inputCount,
   outputCount,
   inputPlaces,
+  outputPlaces,
   onValidationChange,
 }, ref) => {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -51,7 +53,7 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
   // Validate activations whenever they or inputPlaces change
   useEffect(() => {
     if (activations.length > 0) {
-      const errors = validateActivations(activations, inputPlaces);
+      const errors = validateActivations(activations, inputPlaces, outputCount);
       const errorMessages = errors.map((e) => e.message);
       setValidationErrors(errorMessages);
 
@@ -66,7 +68,7 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
         onValidationChange(false); // No activations is invalid
       }
     }
-  }, [activations, inputPlaces, onValidationChange]);
+  }, [activations, inputPlaces, outputCount, onValidationChange]);
 
   // Scroll builder into view when it appears
   useEffect(() => {
@@ -161,6 +163,7 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
                   inputCount={inputCount}
                   outputCount={outputCount}
                   inputPlaces={inputPlaces}
+                  outputPlaces={outputPlaces}
                 />
               </div>
             ) : (
@@ -168,7 +171,7 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
                 <div className="activation-display">
                   <span className="activation-number">{index + 1}.</span>
                   <span className="activation-text">
-                    {formatActivation(activation, inputPlaces)}
+                    {formatActivation(activation, inputPlaces, outputPlaces)}
                   </span>
                 </div>
                 <div className="activation-actions">
@@ -220,6 +223,7 @@ const ActivationsList = forwardRef<ActivationsListRef, ActivationsListProps>(({
             inputCount={inputCount}
             outputCount={outputCount}
             inputPlaces={inputPlaces}
+            outputPlaces={outputPlaces}
           />
         </div>
       )}

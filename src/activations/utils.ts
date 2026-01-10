@@ -11,6 +11,7 @@ import type {
   ActivationType,
   InputReference,
   InputPlaceInfo,
+  OutputPlaceInfo,
   ValidationError,
   TokenConsumptionInfo,
 } from './types';
@@ -26,13 +27,14 @@ import { activationRegistry } from './registry';
  */
 export function formatActivation(
   activation: Activation,
-  inputPlaces: InputPlaceInfo[]
+  inputPlaces: InputPlaceInfo[],
+  outputPlaces?: OutputPlaceInfo[]
 ): string {
   const reg = activationRegistry[activation.type];
   if (!reg) {
     return 'Unknown activation';
   }
-  return reg.formatDisplay(activation, inputPlaces);
+  return reg.formatDisplay(activation, inputPlaces, outputPlaces);
 }
 
 // ============================================================================
@@ -150,6 +152,21 @@ export function getInputPlaceName(
 }
 
 /**
+ * Get output place name for display purposes
+ * Helper for formatDisplay functions
+ */
+export function getOutputPlaceName(
+  outputNumber: number,
+  outputPlaces?: OutputPlaceInfo[]
+): string {
+  if (!outputPlaces) {
+    return `Output${outputNumber}`;
+  }
+  const info = outputPlaces.find((p) => p.number === outputNumber);
+  return info ? info.placeName : `Output${outputNumber}`;
+}
+
+/**
  * Format input reference for display
  * Helper for formatDisplay functions
  */
@@ -166,9 +183,11 @@ export function formatInputRef(
  * Format output selection for display
  * Helper for formatDisplay functions
  */
-export function formatOutputs(outputs?: number[]): string {
+export function formatOutputs(outputs?: number[], outputPlaces?: OutputPlaceInfo[]): string {
   if (!outputs || outputs.length === 0) {
     return 'All outputs';
   }
-  return `Output${outputs.join(', Output')}`;
+  return outputs
+    .map((num) => getOutputPlaceName(num, outputPlaces))
+    .join(', ');
 }

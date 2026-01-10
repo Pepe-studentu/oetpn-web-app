@@ -180,6 +180,16 @@ export interface InputPlaceInfo {
 }
 
 /**
+ * Output place information for validation and display
+ */
+export interface OutputPlaceInfo {
+  number: number; // 1-based output number (Output1, Output2, etc.)
+  placeId: string;
+  placeName: string;
+  placeType: PlaceData['type'];
+}
+
+/**
  * Validation error returned by activation validators
  */
 export interface ValidationError {
@@ -239,9 +249,14 @@ export interface ActivationRegistration {
    * Format activation for display in UI (replaces scattered formatActivation functions)
    * @param activation - The activation to format
    * @param inputPlaces - Information about input places
+   * @param outputPlaces - Information about output places
    * @returns Human-readable string representation
    */
-  formatDisplay: (activation: Activation, inputPlaces: InputPlaceInfo[]) => string;
+  formatDisplay: (
+    activation: Activation,
+    inputPlaces: InputPlaceInfo[],
+    outputPlaces?: OutputPlaceInfo[]
+  ) => string;
 
   /**
    * Validate activation structure and topology (replaces validation switches)

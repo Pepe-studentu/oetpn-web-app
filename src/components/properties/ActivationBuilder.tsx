@@ -8,9 +8,12 @@ import type {
   ArithmeticActivation,
   SetCarTargetsActivation,
 } from '../../models/guards';
+import type {
+  InputPlaceInfo,
+  OutputPlaceInfo,
+} from '../../activations/types';
 import { activationRegistry } from '../../activations';
 import { constructActivation } from '../../activations/utils';
-import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
 import InputSelector from './InputSelector';
 import './ActivationBuilder.css';
 
@@ -22,6 +25,7 @@ interface ActivationBuilderProps {
   inputCount: number;
   outputCount: number;
   inputPlaces: InputPlaceInfo[];
+  outputPlaces?: OutputPlaceInfo[];
 }
 
 export interface ActivationBuilderRef {
@@ -36,6 +40,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
   inputCount,
   outputCount,
   inputPlaces,
+  outputPlaces,
 }, ref) => {
   // Check if there are any numeric input places
   const numericInputs = inputPlaces.filter(
@@ -153,7 +158,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
   };
 
   const handleRemoveInput = (index: number) => {
-    if (inputs.length > 2) {
+    if (inputs.length > 1) {
       setInputs(inputs.filter((_, i) => i !== index));
     }
   };
@@ -214,17 +219,14 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     }
 
     if (type === 'Add' || type === 'Sub' || type === 'Multiply') {
-      if (inputs.length < 2) {
-        newErrors.push('Arithmetic operations require at least 2 inputs');
+      if (inputs.length < 1) {
+        newErrors.push('Arithmetic operations require at least 1 input');
       }
       for (let i = 0; i < inputs.length; i++) {
         if (inputs[i].number < 1 || inputs[i].number > inputCount) {
           newErrors.push(
             `Input ${i + 1}: number must be between 1 and ${inputCount}`
           );
-        }
-        if (inputs[i].tokenIndex === undefined) {
-          newErrors.push(`Input ${i + 1}: token index is required`);
         }
       }
     }
@@ -317,17 +319,14 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     }
 
     if (type === 'Add' || type === 'Sub' || type === 'Multiply') {
-      if (inputs.length < 2) {
-        newErrors.push('Arithmetic operations require at least 2 inputs');
+      if (inputs.length < 1) {
+        newErrors.push('Arithmetic operations require at least 1 input');
       }
       for (let i = 0; i < inputs.length; i++) {
         if (inputs[i].number < 1 || inputs[i].number > inputCount) {
           newErrors.push(
             `Input ${i + 1}: number must be between 1 and ${inputCount}`
           );
-        }
-        if (inputs[i].tokenIndex === undefined) {
-          newErrors.push(`Input ${i + 1}: token index is required`);
         }
       }
     }
@@ -403,7 +402,17 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
         </select>
       </div>
 
-      {/* Move/Copy/ConsumeInput Fields */}
+      {/* Output places hint */}
+      {outputPlaces && outputPlaces.length > 0 && (
+        <div className="input-places-hint">
+          <span className="hint-label">Output place names:</span>
+          {outputPlaces.map((place, i) => (
+            <span key={place.placeId} className="place-ref">
+              {i + 1}: {place.placeName}
+            </span>
+          ))}
+        </div>
+      )}
       {(type === 'Move' || type === 'Copy' || type === 'ConsumeInput') && (
         <>
               <div className="form-field">
@@ -412,7 +421,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
                   inputRef={input}
                   onChange={setInput}
                   inputCount={inputCount}
-                  showTokenIndex={type !== 'ConsumeInput'}
+                  showTokenIndex={true}
                   requireTokenIndex={false}
                   inputPlaces={inputPlaces}
                 />
@@ -457,11 +466,11 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
                       onChange={(ref) => handleInputChange(index, ref)}
                       inputCount={inputCount}
                       showTokenIndex={true}
-                      requireTokenIndex={true}
+                      requireTokenIndex={false}
                       allowedInputNumbers={allowedNumbers}
                       inputPlaces={inputPlaces}
                     />
-                    {inputs.length > 2 && (
+                    {inputs.length > 1 && (
                       <button
                         type="button"
                         className="remove-btn"

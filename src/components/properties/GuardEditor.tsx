@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { Guard, Condition, Activation } from '../../models/guards';
 import { createDefaultGuard } from '../../models/guards';
-import type { InputPlaceInfo } from '../../utils/conditionTopologyValidator';
+import type { InputPlaceInfo, OutputPlaceInfo } from '../../activations/types';
 import ConditionBuilder from './ConditionBuilder';
 import ActivationsList, { type ActivationsListRef } from './ActivationsList';
 import './GuardEditor.css';
@@ -15,6 +15,7 @@ interface GuardEditorProps {
   outputCount: number;
   transitionId: string;
   inputPlaces: InputPlaceInfo[];
+  outputPlaces?: OutputPlaceInfo[];
 }
 
 // Helper to create a new guard with default values based on inputCount
@@ -30,6 +31,7 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
   inputCount,
   outputCount,
   inputPlaces,
+  outputPlaces,
 }) => {
   const [editedGuard, setEditedGuard] = useState<Guard>(
     guard || createNewGuard(inputCount)
@@ -186,6 +188,7 @@ const GuardEditor: React.FC<GuardEditorProps> = ({
               inputCount={inputCount}
               outputCount={outputCount}
               inputPlaces={inputPlaces}
+              outputPlaces={outputPlaces}
             />
           </div>
         </div>

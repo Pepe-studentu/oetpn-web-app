@@ -358,7 +358,8 @@ export function validateConditionTopology(
  */
 export function validateActivations(
   activations: any[], // Activation[] type
-  inputPlaces: InputPlaceInfo[]
+  inputPlaces: InputPlaceInfo[],
+  outputCount: number
 ): TopologyValidationError[] {
   const errors: TopologyValidationError[] = [];
   const inputMap = new Map<number, InputPlaceInfo>();
@@ -374,7 +375,7 @@ export function validateActivations(
     const validationErrors = registryValidateActivation(
       activation,
       inputPlaces.length,
-      0, // outputCount not needed for most validations
+      outputCount,
       inputPlaces
     );
 

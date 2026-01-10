@@ -67,9 +67,16 @@ export function getNextPriority(
 
   if (relevantEdges.length === 0) return 1;
 
-  const maxPriority = Math.max(
-    ...relevantEdges.map((edge) => edge.data?.priority || 0)
+  // Find all existing priorities and sort them
+  const existingPriorities = new Set(
+    relevantEdges.map((edge) => edge.data?.priority || 0).filter(p => p > 0)
   );
 
-  return maxPriority + 1;
+  // Find the first missing number starting from 1
+  let nextPriority = 1;
+  while (existingPriorities.has(nextPriority)) {
+    nextPriority++;
+  }
+
+  return nextPriority;
 }
