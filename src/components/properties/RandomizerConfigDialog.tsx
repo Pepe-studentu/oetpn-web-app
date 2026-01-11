@@ -94,14 +94,14 @@ const RandomizerConfigDialog: React.FC<RandomizerConfigDialogProps> = ({
 
   const handleAddTarget = () => {
     const trimmed = newTarget.trim();
-    if (trimmed && !targetPool.includes(trimmed)) {
+    if (trimmed) {
       setTargetPool([...targetPool, trimmed]);
       setNewTarget('');
     }
   };
 
-  const handleRemoveTarget = (target: string) => {
-    setTargetPool(targetPool.filter(t => t !== target));
+  const handleRemoveTarget = (index: number) => {
+    setTargetPool(targetPool.filter((_, i) => i !== index));
   };
 
   // Calculate regular probability
@@ -308,11 +308,11 @@ const RandomizerConfigDialog: React.FC<RandomizerConfigDialogProps> = ({
                 Target Pool
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2, minHeight: '40px' }}>
-                {targetPool.map((target) => (
+                {targetPool.map((target, index) => (
                   <Chip
-                    key={target}
+                    key={`${target}-${index}`}
                     label={target}
-                    onDelete={() => handleRemoveTarget(target)}
+                    onDelete={() => handleRemoveTarget(index)}
                     size="small"
                   />
                 ))}

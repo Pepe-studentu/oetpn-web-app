@@ -952,7 +952,6 @@ describe('Activation Executor', () => {
 
       const context: ExecutionContext = {
         rng: new RNG(),
-        matchedCarTarget: 'north',
         transitionTags: ['north'],
       };
 

@@ -7,9 +7,7 @@ import TopPanel from './components/panels/TopPanel';
 import RightPanel from './components/panels/RightPanel';
 import BottomPanel from './components/panels/BottomPanel';
 import type { SelectedElement, PlaceData, TransitionData, ArcData } from './types';
-import { useBroadcastChannel } from './hooks/useBroadcastChannel';
-import type { NetworkMessage } from './hooks/useBroadcastChannel';
-import { useSimulator } from './hooks/useSimulator';
+import { useWorkerSimulator, useSyncToWorker } from './hooks/useWorkerSimulator';
 import {
   reactFlowToPetriNet,
   petriNetToReactFlow,
@@ -19,7 +17,6 @@ import {
 import { validatePetriNet } from './utils/petriNetValidation';
 import { syncPlaceCounter, syncTransitionCounter } from './types';
 import { computeFingerprint, fingerprintEquals } from './utils/fingerprint';
-import { RNG } from './utils/rng';
 import './App.css';
 
 function App() {
@@ -42,18 +39,8 @@ function App() {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [anchorNodeId, setAnchorNodeId] = useState<string | null>(null);
 
-  // RNG state for randomizing places
+  // RNG seed mode for randomizing places (uses netId as seed when enabled)
   const [useNetIdAsSeed, setUseNetIdAsSeed] = useState(false);
-  const [rng, setRng] = useState<RNG>(new RNG());
-
-  // Update RNG when seed mode or netId changes
-  useEffect(() => {
-    if (useNetIdAsSeed && netId) {
-      setRng(new RNG(netId));
-    } else {
-      setRng(new RNG());
-    }
-  }, [useNetIdAsSeed, netId]);
 
   const handleMouseDown = useCallback(() => {
     isDraggingRef.current = true;
@@ -131,47 +118,32 @@ function App() {
     canvasRef.current?.redo();
   }, []);
 
-  // Callback ref to handle messages once simulator is ready
-  const simulatorRef = useRef<any>(null);
-
-  // Handle incoming network messages from BroadcastChannel
-  // Route directly to simulator's queue - let executeTick process with FIFO semantics
-  const handleNetworkMessage = useCallback((message: NetworkMessage) => {
-    if (simulatorRef.current?.queueNetworkMessage) {
-      simulatorRef.current.queueNetworkMessage({
-        sourceNet: message.sourceNet,
-        targetNet: message.targetNet,
-        targetPlace: message.targetPlace,
-        dataType: message.dataType,
-        data: message.data,
-        timestamp: message.timestamp,
-      });
+  // RNG seed for worker (based on netId if seeded mode)
+  const rngSeed = useMemo(() => {
+    if (useNetIdAsSeed && netId) {
+      // Hash netId to a number
+      let hash = 0;
+      for (let i = 0; i < netId.length; i++) {
+        const char = netId.charCodeAt(i);
+        hash = ((hash << 5) - hash) + char;
+        hash = hash & hash;
+      }
+      return Math.abs(hash);
     }
-  }, []);
+    return undefined;
+  }, [useNetIdAsSeed, netId]);
 
-  // Setup BroadcastChannel first (to get sendMessage for simulator)
-  const { sendMessage, isConnected } = useBroadcastChannel({
-    myNetId: netId,
-    onMessageReceived: handleNetworkMessage,
+  // Setup Worker-based Simulator
+  const simulator = useWorkerSimulator({
+    netId,
+    getNodes: useCallback(() => canvasRef.current?.getNodes() ?? [], []),
+    getEdges: useCallback(() => canvasRef.current?.getEdges() ?? [], []),
+    updateAllPlaces: useCallback((places: PlaceData[]) => canvasRef.current?.updateAllPlaces(places), []),
+    rngSeed,
   });
 
-  // Setup Simulator with callbacks to Canvas
-  const simulatorCallbacks = {
-    getNodes: () => canvasRef.current?.getNodes() ?? [],
-    getEdges: () => canvasRef.current?.getEdges() ?? [],
-    updateAllPlaces: (places: PlaceData[]) => canvasRef.current?.updateAllPlaces(places),
-  };
-  const simulator = useSimulator(
-    simulatorCallbacks,
-    netId,
-    sendMessage,
-    rng
-  );
-
-  // Update simulator ref whenever it changes
-  useEffect(() => {
-    simulatorRef.current = simulator;
-  }, [simulator]);
+  // Sync structure changes to worker when nodes/edges change
+  useSyncToWorker(netId, nodes, edges, simulator.isConnected);
 
   // Compute current fingerprint to check if prediction is still valid
   // Include network queue so prediction invalidates when messages arrive
@@ -407,15 +379,10 @@ function App() {
               netName={netName}
               onNetIdChange={handleNetIdChange}
               onNetNameChange={handleNetNameChange}
-              isConnected={isConnected}
+              isConnected={simulator.isConnected}
               simulationState={simulator.simulationState}
               onSimulationStep={simulator.step}
               onSimulationReset={() => {
-                if (useNetIdAsSeed && netId) {
-                  setRng(new RNG(netId));
-                } else {
-                  setRng(new RNG());
-                }
                 simulator.reset();
               }}
               isPlaying={simulator.isPlaying}

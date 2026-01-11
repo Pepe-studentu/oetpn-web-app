@@ -11,5 +11,21 @@ export default defineConfig({
         'top-level-await': false,
       }
     }
-  }
+  },
+  worker: {
+    format: 'es',
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // Ensure worker files are properly named
+        entryFileNames: (chunkInfo) => {
+          if (chunkInfo.name.includes('Worker') || chunkInfo.name.includes('worker')) {
+            return 'assets/[name]-[hash].js';
+          }
+          return 'assets/[name]-[hash].js';
+        },
+      },
+    },
+  },
 })

@@ -53,7 +53,7 @@ export interface BooleanRandomizerConfig {
 
 export interface CarRandomizerConfig {
   type: 'car';
-  targetPool: string[]; // Pool of possible targets to choose from
+  targetPool: string[]; // Pool of possible targets. Duplicate tags increase their selection frequency
   targetCount: number; // Number of targets to pick (with replacement)
   taxiProbability: number; // 0-1
   busProbability: number; // 0-1

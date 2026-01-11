@@ -6,7 +6,7 @@
  */
 
 import type { Token, RandomizerConfig } from '../types';
-import type { RNG } from '../utils/rng';
+import type { IRNG } from '../utils/rng';
 
 /**
  * 100 animal names for car model generation
@@ -42,7 +42,7 @@ export const ANIMAL_NAMES = [
  * @param rng - Random number generator
  * @returns HSL color string (e.g., "hsl(240, 80%, 40%)")
  */
-export function generateCarColor(rng: RNG): string {
+export function generateCarColor(rng: IRNG): string {
   const hue = rng.randomInt(0, 360);
   const saturation = rng.randomInt(40, 100);
   const lightness = rng.randomInt(20, 60); // Dark enough for good contrast on white
@@ -76,7 +76,7 @@ export function normalizeProbabilities(probs: number[]): number[] {
  * @returns Object with boolean flags for vehicle types
  */
 export function selectCarType(
-  rng: RNG,
+  rng: IRNG,
   taxiProb: number,
   busProb: number,
   emergencyProb: number
@@ -124,7 +124,7 @@ export function selectCarType(
 export function randomizeToken(
   token: Token,
   config: RandomizerConfig,
-  rng: RNG
+  rng: IRNG
 ): Token {
   switch (config.type) {
     case 'integer': {

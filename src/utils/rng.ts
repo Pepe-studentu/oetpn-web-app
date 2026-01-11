@@ -6,6 +6,19 @@
  */
 
 /**
+ * RNG Interface - describes the shape of an RNG object
+ * Both the main-thread RNG class and the worker's RNG implement this interface
+ */
+export interface IRNG {
+  random(): number;
+  randomInt(min: number, max: number): number;
+  randomFloat(min: number, max: number): number;
+  randomBool(prob: number): boolean;
+  randomChoice<T>(array: T[]): T;
+  randomChoices<T>(array: T[], count: number): T[];
+}
+
+/**
  * Hash a string to a 32-bit integer seed
  */
 function hashString(str: string): number {
@@ -39,7 +52,7 @@ function createMulberry32(seed: number): () => number {
  *   const rng = new RNG(12345);      // Seeded with number
  *   const rng = new RNG('mynet');    // Seeded with string (hashed to number)
  */
-export class RNG {
+export class RNG implements IRNG {
   private next: () => number;
 
   /**

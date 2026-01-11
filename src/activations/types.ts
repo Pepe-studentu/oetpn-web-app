@@ -7,7 +7,7 @@
 
 import type { Token, PlaceData } from '../types';
 import type { NetworkMessage } from '../hooks/useBroadcastChannel';
-import type { RNG } from '../utils/rng';
+import type { IRNG } from '../utils/rng';
 import { randomizeToken } from '../engine/randomizer';
 
 // ============================================================================
@@ -18,7 +18,7 @@ import { randomizeToken } from '../engine/randomizer';
  * Execution context provides dependencies for activation execution
  */
 export interface ExecutionContext {
-  rng: RNG; // Random number generator (seeded or unseeded)
+  rng: IRNG; // Random number generator (seeded or unseeded)
   sendMessage?: (message: Omit<NetworkMessage, 'sourceNet' | 'timestamp'>) => void;
   netId?: string; // Current network ID (used as sourceNet)
   transitionTags?: string[]; // Tags of the firing transition (for car routing)
@@ -406,7 +406,7 @@ export function getTokensFromInput(
  * @param tokens - Tokens to add
  * @param rng - Optional RNG for randomization (if place is random)
  */
-export function addTokensToOutput(output: any, tokens: Token[], rng?: RNG): void {
+export function addTokensToOutput(output: any, tokens: Token[], rng?: IRNG): void {
   // Clone tokens first
   let processedTokens = tokens.map(cloneToken);
 

@@ -28,7 +28,7 @@ import { checkTransition } from './transitionChecker';
 import { activationRegistry, cloneToken } from '../activations';
 import { getConsumedTokens as registryGetConsumedTokens } from '../activations/utils';
 import type { Activation, ExecutionContext } from '../activations/types';
-import type { RNG } from '../utils/rng';
+import type { IRNG } from '../utils/rng';
 
 // ============================================================================
 // Types
@@ -43,7 +43,7 @@ export interface TickInput {
   currentTick: number;
   netId: string;
   sendMessage?: (msg: any) => void;
-  rng: RNG;
+  rng: IRNG;
 }
 
 export interface TickOutput {
@@ -414,7 +414,7 @@ function executeAllTransitions(
   tick: number,
   netId: string,
   sendMessage: ((msg: any) => void) | undefined,
-  rng: RNG
+  rng: IRNG
 ): {
   places: PlaceData[];
   logs: LogEntry[];
@@ -438,7 +438,7 @@ function executeSingleTransition(
   tick: number,
   netId: string,
   sendMessage: ((msg: any) => void) | undefined,
-  rng: RNG
+  rng: IRNG
 ): {
   places: PlaceData[];
   logs: LogEntry[];
