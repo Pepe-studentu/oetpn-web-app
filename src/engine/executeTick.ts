@@ -27,7 +27,7 @@ import type {
 import { checkTransition } from './transitionChecker';
 import { activationRegistry, cloneToken } from '../activations';
 import { getConsumedTokens as registryGetConsumedTokens } from '../activations/utils';
-import type { Activation, ExecutionContext } from '../activations/types';
+import type { Activation, ExecutionContext, InputReference } from '../activations/types';
 import type { IRNG } from '../utils/rng';
 
 // ============================================================================
@@ -120,6 +120,7 @@ export function executeTick(input: TickInput): TickOutput {
 
   // 2. LOG CURRENT STATE
   logPlaces(logs, nextTick, state.places, 'Places initially:');
+  logMessage(logs, nextTick, 'info', 'state', '');
 
   // 3. MOVE SCHEDULED TRANSITIONS WITH DELAY=0 TO READY (with re-check)
   const { readyFromScheduled, remainingScheduled, logs: scheduleLogs } = processScheduledTransitions(
@@ -217,7 +218,6 @@ export function executeTick(input: TickInput): TickOutput {
   }));
 
   // LOG FINAL STATE
-  logPlaces(logs, nextTick, state.places, 'Places finally:');
   logMessage(logs, nextTick, 'info', 'state', '======================================================================');
 
   return {
@@ -491,6 +491,7 @@ function executeSingleTransition(
       if (!registration) {
         throw new Error(`Unknown activation type: ${activation.type}`);
       }
+
       registration.execute(activation, snapshot, outputs, context);
     } catch (err) {
       logMessage(logs, tick, 'error', 'transition',
@@ -499,7 +500,7 @@ function executeSingleTransition(
   }
 
   logMessage(logs, tick, 'info', 'transition',
-    `${exec.transitionName} fired: ${formatGuardSummary(exec.guard)}`);
+    `${exec.transitionName} fired: ${formatGuardSummary(exec.guard, exec.bookedInputs)}`);
 
   return { places: updatedPlaces, logs };
 }
@@ -558,6 +559,9 @@ function processScheduledTransitions(
         remainingDelay: entry.remainingDelay,
         inputPlaceIds: entry.inputPlaceIds,
       });
+
+      logMessage(logs, tick, 'info', 'transition',
+        `${entry.transitionName}: Remaining delay=${entry.remainingDelay}`);
     }
   }
 
@@ -609,7 +613,21 @@ function processNetworkMessages(
     }
 
     targetPlace.count = targetPlace.tokens.length;
-    logMessage(logs, tick, 'info', 'network', `${msg.targetPlace} received ${msg.data} from ${msg.sourceNet}`);
+    const valuePreview = formatTokenValue(msg.dataType as Token['type'], msg.data);
+    logMessage(
+      logs,
+      tick,
+      'info',
+      'network',
+      `${msg.targetPlace} received ${valuePreview} from ${msg.sourceNet}`,
+      {
+        sourceNet: msg.sourceNet,
+        targetNet: msg.targetNet,
+        targetPlace: msg.targetPlace,
+        dataType: msg.dataType,
+        data: msg.data,
+      }
+    );
   }
 
   return { places: updatedPlaces, networkMessageQueue: [], logs };
@@ -709,20 +727,8 @@ function logMessage(
 }
 
 function logPlaces(logs: LogEntry[], tick: number, places: PlaceData[], label: string): void {
-  const formatToken = (t: Token): string => {
-    if (t.type === 'car') {
-      const car = t.value as any;
-      const types = [];
-      if (car.isBus) types.push('Bus');
-      if (car.isTaxi) types.push('Taxi');
-      if (car.isPriority) types.push('Priority');
-      return `Car(${car.model}, ${types.join('|') || 'Regular'} -> [${car.targets.join(',')}])`;
-    }
-    return String(t.value);
-  };
-
   const formatted = places.map(p => 
-    `${p.name}(${p.type})[${p.tokens.map(formatToken).join(', ')}]`
+    `${p.name}(${p.type})[${p.tokens.map(t => formatTokenValue(t.type, t.value)).join(', ')}]`
   );
 
   logMessage(logs, tick, 'info', 'state', label);
@@ -731,10 +737,75 @@ function logPlaces(logs: LogEntry[], tick: number, places: PlaceData[], label: s
   }
 }
 
-function formatGuardSummary(guard: Guard): string {
+function formatGuardSummary(
+  guard: Guard,
+  inputs: BookedInput[] = [],
+  inputNames?: string[]
+): string {
   const condition = guard.condition?.text || 'true';
-  const activations = guard.activations.map(a => a.type).join(', ');
+  const activations = guard.activations.map(a => formatActivationSummary(a, inputs, inputNames)).join(', ');
   return `${condition} => ${activations}`;
+}
+
+function formatActivationSummary(
+  activation: Activation,
+  inputs: BookedInput[],
+  inputNames?: string[]
+): string {
+  switch (activation.type) {
+    case 'Move':
+      return `Move(${formatInputRefLabel(activation.input, inputs, inputNames)})`;
+    case 'Copy':
+      return `Copy(${formatInputRefLabel(activation.input, inputs, inputNames)})`;
+    case 'ConsumeInput':
+      return `ConsumeInput(${formatInputRefLabel(activation.input, inputs, inputNames)})`;
+    case 'SendOverNetwork':
+      return `SendOverNetwork(${formatInputRefLabel(activation.input, inputs, inputNames)}) to ${activation.targetNet}/${activation.targetPlace}`;
+    case 'Add':
+    case 'Sub':
+    case 'Multiply': {
+      const refs = activation.inputs.map(ref => formatInputRefLabel(ref, inputs, inputNames)).join(', ');
+      return `${activation.type}(${refs})`;
+    }
+    case 'SetCarTargets': {
+      const carRef = formatInputRefLabel(activation.carInput, inputs, inputNames);
+      const stringRef = formatInputRefLabel(activation.stringInput, inputs, inputNames);
+      return `SetCarTargets(${carRef}, ${stringRef})`;
+    }
+    case 'Clear':
+      return 'Clear';
+    default:
+      return activation.type;
+  }
+}
+
+function formatInputRefLabel(ref: InputReference, inputs: BookedInput[], inputNames?: string[]): string {
+  const idx = ref.number - 1;
+  const placeName = inputNames?.[idx] || inputs[idx]?.placeName || `Input${ref.number}`;
+  const tokenSuffix = ref.tokenIndex !== undefined ? `[${ref.tokenIndex}]` : '[all]';
+  return `${placeName}${tokenSuffix}`;
+}
+
+function formatTokenValue(type: Token['type'], value: any): string {
+  if (type === 'car' && value) {
+    const car = value as any;
+    const types: string[] = [];
+    if (car.isBus) types.push('Bus');
+    if (car.isTaxi) types.push('Taxi');
+    if (car.isPriority) types.push('Priority');
+    const targets = Array.isArray(car.targets) ? car.targets.join(',') : '';
+    return `Car(${car.model ?? 'unknown'}, ${types.join('|') || 'Regular'} -> [${targets}])`;
+  }
+
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch (_err) {
+      return String(value);
+    }
+  }
+
+  return String(value);
 }
 
 // ============================================================================
@@ -748,21 +819,9 @@ function formatGuardSummary(guard: Guard): string {
 export function generateNetStructureDump(
   places: PlaceData[],
   transitions: TransitionData[],
-  _edges?: ArcData[]
+  edges?: ArcData[]
 ): string[] {
   const lines: string[] = [];
-
-  const formatToken = (t: Token): string => {
-    if (t.type === 'car') {
-      const car = t.value as any;
-      const types = [];
-      if (car.isBus) types.push('Bus');
-      if (car.isTaxi) types.push('Taxi');
-      if (car.isPriority) types.push('Priority');
-      return `Car(${car.model}, ${types.join('|') || 'Regular'} -> [${car.targets.join(',')}])`;
-    }
-    return String(t.value);
-  };
 
   lines.push('========== NET STRUCTURE ==========');
 
@@ -771,26 +830,45 @@ export function generateNetStructureDump(
   places.forEach(place => {
     const initialTokens = place.initialTokens.length === 0
       ? '[]'
-      : `[${place.initialTokens.map(formatToken).join(', ')}]`;
+      : `[${place.initialTokens.map(t => formatTokenValue(t.type as Token['type'], t.value)).join(', ')}]`;
     lines.push(`  ${place.name}(${place.type})${initialTokens}`);
   });
+
+  lines.push('');
 
   // Transitions section
   lines.push('TRANSITIONS:');
   transitions.forEach(transition => {
     const tagsStr = transition.tags.length > 0 ? `[${transition.tags.join(', ')}]` : '';
     
+    const inputNames = buildInputNamesForTransition(transition, edges, places);
+
     if (transition.guards.length === 1) {
       const guard = transition.guards[0];
-      lines.push(`  ${transition.name}${tagsStr} : ${formatGuardSummary(guard)}`);
+      lines.push(`  ${transition.name}${tagsStr} : ${formatGuardSummary(guard, [], inputNames)}`);
     } else {
       lines.push(`  ${transition.name}${tagsStr}`);
       transition.guards.forEach(guard => {
-        lines.push(`    • ${formatGuardSummary(guard)}`);
+        lines.push(`    • ${formatGuardSummary(guard, [], inputNames)}`);
       });
     }
   });
   lines.push('===================================');
 
   return lines;
+}
+
+function buildInputNamesForTransition(
+  transition: TransitionData,
+  edges: ArcData[] = [],
+  places: PlaceData[] = []
+): string[] {
+  const incoming = edges
+    .filter(e => e.target === transition.id && e.targetType === 'transition')
+    .sort((a, b) => a.priority - b.priority);
+
+  return incoming.map((arc, idx) => {
+    const place = places.find(p => p.id === arc.source);
+    return place?.name ?? `Input${idx + 1}`;
+  });
 }

@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useMemo } from 'react';
+import React, { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { LogEntry } from '../../engine/types';
 import './BottomPanel.css';
@@ -16,17 +16,30 @@ const BottomPanel: React.FC<BottomPanelProps> = ({ logs, currentTick, onToggleCo
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [filterText, setFilterText] = useState('');
 
+  const formatDetails = useCallback((details: any) => {
+    if (details === null || details === undefined) return '';
+    if (typeof details === 'string') return details;
+    try {
+      return JSON.stringify(details);
+    } catch (_err) {
+      return String(details);
+    }
+  }, []);
+
   // Filter logs by text matching against formatted log message
   const filteredLogs = useMemo(() => {
-    if (!filterText.trim()) return logs;
-    
-    const lowerFilter = filterText.toLowerCase();
-    
+    const terms = filterText
+      .split(';')
+      .map(term => term.trim().toLowerCase())
+      .filter(term => term.length > 0);
+
+    if (terms.length === 0) return logs;
+
     return logs.filter((log) => {
       // Create the formatted message string that matches what's displayed
       // Include level, category, tick, and message for searching
       const formattedMessage = `tick ${log.tick} ${log.level} ${log.category} ${log.message}`.toLowerCase();
-      return formattedMessage.includes(lowerFilter);
+      return terms.some(term => formattedMessage.includes(term));
     });
   }, [logs, filterText]);
 
@@ -51,6 +64,25 @@ const BottomPanel: React.FC<BottomPanelProps> = ({ logs, currentTick, onToggleCo
   const virtualItems = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();
 
+  const handleExport = useCallback(() => {
+    if (filteredLogs.length === 0) return;
+
+    const lines = filteredLogs.map((log) => {
+      const detailsText = log.details !== undefined ? ` | details=${formatDetails(log.details)}` : '';
+      const levelPart = log.level === 'info' ? '' : ` ${log.level.toUpperCase()}`;
+      return `[Tick ${log.tick}]${levelPart} - ${log.message}${detailsText}`;
+    });
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    link.href = url;
+    link.download = `simulation-logs-${timestamp}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }, [filteredLogs, formatDetails]);
+
   return (
     <div className="bottom-panel">
       <div className="panel-header">
@@ -65,12 +97,20 @@ const BottomPanel: React.FC<BottomPanelProps> = ({ logs, currentTick, onToggleCo
         <div className="header-right">
           <input
             type="text"
-            placeholder="Filter logs..."
+            placeholder="Filter logs (use ; for OR)..."
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
             className="filter-input"
-            title="Filter by tick, level, category, or message text"
+            title="Filter by tick, level, category, or message text. Use ';' to match any term"
           />
+          <button
+            onClick={handleExport}
+            className="export-button"
+            disabled={filteredLogs.length === 0}
+            title="Export the filtered logs as a text file"
+          >
+            Export TXT
+          </button>
           {onToggleCollapse && (
             <button
               onClick={onToggleCollapse}
@@ -121,6 +161,7 @@ const BottomPanel: React.FC<BottomPanelProps> = ({ logs, currentTick, onToggleCo
               >
                 {(() => {
                   const log = filteredLogs[virtualItem.index];
+                  const detailsText = log.details !== undefined ? formatDetails(log.details) : '';
                   return (
                     <div
                       style={{
@@ -147,9 +188,9 @@ const BottomPanel: React.FC<BottomPanelProps> = ({ logs, currentTick, onToggleCo
                         [Tick {log.tick}]
                       </span>
                       <span>{log.message}</span>
-                      {log.details && (
+                      {detailsText && (
                         <span style={{ color: '#999', marginLeft: '8px', fontSize: '11px' }}>
-                          {JSON.stringify(log.details)}
+                          {detailsText}
                         </span>
                       )}
                     </div>

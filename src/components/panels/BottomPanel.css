@@ -69,6 +69,27 @@
   border-color: #999;
 }
 
+.export-button {
+  background-color: #1976d2;
+  color: #fff;
+  border: 1px solid #1976d2;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 11px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.export-button:hover:not(:disabled) {
+  background-color: #145ea8;
+  border-color: #145ea8;
+}
+
+.export-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .panel-content {
   padding: 12px 16px;
   flex: 1;
