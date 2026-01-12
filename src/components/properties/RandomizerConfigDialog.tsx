@@ -41,6 +41,10 @@ const RandomizerConfigDialog: React.FC<RandomizerConfigDialogProps> = ({
   const [busProbability, setBusProbability] = useState(0);
   const [emergencyProbability, setEmergencyProbability] = useState(0);
 
+  // String-specific state
+  const [stringPool, setStringPool] = useState<string[]>([]);
+  const [newString, setNewString] = useState('');
+
   // Validation state
   const [hasError, setHasError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -68,6 +72,9 @@ const RandomizerConfigDialog: React.FC<RandomizerConfigDialogProps> = ({
           setBusProbability(config.busProbability);
           setEmergencyProbability(config.emergencyProbability);
           break;
+        case 'string':
+          setStringPool(config.pool);
+          break;
       }
     } else {
       // Set defaults based on place type
@@ -85,11 +92,14 @@ const RandomizerConfigDialog: React.FC<RandomizerConfigDialogProps> = ({
         setTaxiProbability(0);
         setBusProbability(0);
         setEmergencyProbability(0);
+      } else if (place.type === 'string') {
+        setStringPool([]);
       }
     }
     setHasError(false);
     setErrorMessage('');
     setNewTarget('');
+    setNewString('');
   }, [place.randomizerConfig, place.type, open]);
 
   const handleAddTarget = () => {
@@ -102,6 +112,18 @@ const RandomizerConfigDialog: React.FC<RandomizerConfigDialogProps> = ({
 
   const handleRemoveTarget = (index: number) => {
     setTargetPool(targetPool.filter((_, i) => i !== index));
+  };
+
+  const handleAddString = () => {
+    const trimmed = newString.trim();
+    if (trimmed) {
+      setStringPool([...stringPool, trimmed]);
+      setNewString('');
+    }
+  };
+
+  const handleRemoveString = (index: number) => {
+    setStringPool(stringPool.filter((_, i) => i !== index));
   };
 
   // Calculate regular probability
@@ -178,9 +200,19 @@ const RandomizerConfigDialog: React.FC<RandomizerConfigDialogProps> = ({
         };
         break;
       }
-      case 'string':
-        config = { type: 'string' };
+      case 'string': {
+        if (stringPool.length === 0) {
+          setHasError(true);
+          setErrorMessage('String pool cannot be empty');
+          return;
+        }
+
+        config = {
+          type: 'string',
+          pool: stringPool,
+        };
         break;
+      }
       case 'fuzzy':
         config = { type: 'fuzzy' };
         break;
@@ -424,10 +456,59 @@ const RandomizerConfigDialog: React.FC<RandomizerConfigDialogProps> = ({
             </Box>
           )}
 
-          {/* String/Fuzzy - Not Implemented */}
-          {(place.type === 'string' || place.type === 'fuzzy') && (
+          {/* String Configuration */}
+          {place.type === 'string' && (
+            <Box>
+              {/* String Pool */}
+              <Typography variant="subtitle2" gutterBottom>
+                String Pool
+              </Typography>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2, minHeight: '40px' }}>
+                {stringPool.map((str, index) => (
+                  <Chip
+                    key={`${str}-${index}`}
+                    label={str}
+                    onDelete={() => handleRemoveString(index)}
+                    size="small"
+                  />
+                ))}
+              </Box>
+
+              {/* Add String Input */}
+              <TextField
+                label="Add string to pool"
+                type="text"
+                fullWidth
+                value={newString}
+                onChange={(e) => {
+                  setNewString(e.target.value);
+                  setHasError(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddString();
+                  }
+                }}
+                error={hasError}
+                helperText={hasError ? errorMessage : 'Press Enter or click Add to add to pool'}
+                sx={{ mb: 2 }}
+              />
+              <Button
+                onClick={handleAddString}
+                variant="outlined"
+                fullWidth
+                sx={{ textTransform: 'none' }}
+              >
+                Add to Pool
+              </Button>
+            </Box>
+          )}
+
+          {/* Fuzzy - Not Implemented */}
+          {place.type === 'fuzzy' && (
             <Typography color="text.secondary">
-              Randomization for {place.type} tokens is not yet implemented.
+              Randomization for fuzzy tokens is not yet implemented.
             </Typography>
           )}
         </Box>
@@ -437,7 +518,7 @@ const RandomizerConfigDialog: React.FC<RandomizerConfigDialogProps> = ({
         <Button
           onClick={handleSave}
           variant="contained"
-          disabled={place.type === 'string' || place.type === 'fuzzy'}
+          disabled={place.type === 'fuzzy'}
           sx={{ textTransform: 'none' }}
         >
           Save

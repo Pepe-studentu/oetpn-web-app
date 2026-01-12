@@ -185,7 +185,20 @@ export function randomizeToken(
       };
     }
 
-    case 'string':
+    case 'string': {
+      if (token.type !== 'string') return token; // Type mismatch, skip
+      
+      // Pick random string from pool
+      const randomString = config.pool.length > 0
+        ? rng.randomChoice(config.pool)
+        : token.value; // Fall back to original if pool is empty
+      
+      return {
+        type: 'string',
+        value: randomString
+      };
+    }
+
     case 'fuzzy':
       // TBD - not implemented yet, return unchanged
       return token;

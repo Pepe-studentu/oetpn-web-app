@@ -157,7 +157,7 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
         <div className="property-field">
           <button
             onClick={() => setRandomizerDialogOpen(true)}
-            disabled={node.data.type === 'string' || node.data.type === 'fuzzy'}
+            disabled={node.data.type === 'fuzzy'}
             style={{ width: '100%', padding: '8px' }}
           >
             Configure Randomizer...

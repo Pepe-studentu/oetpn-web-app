@@ -107,6 +107,8 @@ export interface StateUpdateMessage {
   simulationState: SimulationState;
   prediction: PredictionState | null;
   firedTransitionIds: string[];
+  /** True if places actually changed (tokens modified), false if just a status update */
+  placesChanged: boolean;
 }
 
 /** Acknowledgment of registration */

@@ -63,7 +63,7 @@ export interface CarRandomizerConfig {
 
 export interface StringRandomizerConfig {
   type: 'string';
-  // TBD - placeholder for future implementation
+  pool: string[]; // Pool of possible strings. Duplicate strings increase their selection frequency
 }
 
 export interface FuzzyRandomizerConfig {

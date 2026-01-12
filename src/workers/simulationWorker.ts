@@ -296,14 +296,16 @@ function executeTickForNet(netState: WorkerNetState): void {
     logs: [...simulationState.logs, ...output.logs],
   };
 
-  // Send state update to UI
-  sendStateUpdate(netState, output.firedTransitionIds);
+  // Send state update to UI (places changed if any transitions fired)
+  const placesChanged = output.firedTransitionIds.length > 0;
+  sendStateUpdate(netState, output.firedTransitionIds, placesChanged);
 }
 
 /**
  * Send current state to the connected UI
+ * @param placesChanged - True if place tokens actually changed (should trigger history save)
  */
-function sendStateUpdate(netState: WorkerNetState, firedTransitionIds: string[] = []): void {
+function sendStateUpdate(netState: WorkerNetState, firedTransitionIds: string[] = [], placesChanged: boolean = false): void {
   const { places, transitions, edges, simulationState, netId, port } = netState;
 
   // Compute prediction for visual cues
@@ -336,6 +338,7 @@ function sendStateUpdate(netState: WorkerNetState, firedTransitionIds: string[] 
       fingerprint,
     },
     firedTransitionIds,
+    placesChanged,
   };
 
   port.postMessage(message);
@@ -410,7 +413,7 @@ function resetNet(netState: WorkerNetState): void {
   const rng = new WorkerRNG(netState.rngSeed);
   rngInstances.set(netState.netId, rng);
 
-  sendStateUpdate(netState);
+  sendStateUpdate(netState, [], true); // placesChanged=true for reset
 }
 
 // ============================================================================

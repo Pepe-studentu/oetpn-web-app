@@ -6,9 +6,19 @@
  */
 
 import type { Token, PlaceData } from '../types';
-import type { NetworkMessage } from '../hooks/useBroadcastChannel';
 import type { IRNG } from '../utils/rng';
 import { randomizeToken } from '../engine/randomizer';
+
+/**
+ * Network message format for inter-net communication
+ * (Simplified version for sendMessage interface)
+ */
+interface NetworkMessagePayload {
+  targetNet: string;
+  targetPlace: string;
+  dataType: 'integer' | 'float' | 'string' | 'boolean' | 'car' | 'fuzzy';
+  data: any;
+}
 
 // ============================================================================
 // Execution Context
@@ -19,7 +29,7 @@ import { randomizeToken } from '../engine/randomizer';
  */
 export interface ExecutionContext {
   rng: IRNG; // Random number generator (seeded or unseeded)
-  sendMessage?: (message: Omit<NetworkMessage, 'sourceNet' | 'timestamp'>) => void;
+  sendMessage?: (message: NetworkMessagePayload) => void;
   netId?: string; // Current network ID (used as sourceNet)
   transitionTags?: string[]; // Tags of the firing transition (for car routing)
 }

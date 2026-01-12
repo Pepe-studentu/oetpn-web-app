@@ -177,6 +177,7 @@ export function useWorkerSimulator({
         setIsPlaying(message.simulationState.mode === 'running');
 
         // Update React Flow places (UI sync)
+        // Note: placesChanged flag available for future optimization of history
         updateAllPlacesRef.current(message.places);
         break;
 
