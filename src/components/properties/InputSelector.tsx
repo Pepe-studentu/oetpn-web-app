@@ -36,7 +36,7 @@ const InputSelector: React.FC<InputSelectorProps> = ({
     if (!placeInfo) {
       return `Input${num}`;
     }
-    return `Input${num}: ${placeInfo.placeName} (${placeInfo.placeType})`;
+    return `${placeInfo.placeName} (${placeInfo.placeType})`;
   };
   const handleInputNumberChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newNumber = parseInt(e.target.value);

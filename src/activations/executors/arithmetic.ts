@@ -150,10 +150,9 @@ function executeArithmetic(
     }
   }
 
-  // Get target outputs (filtered or all - defaults to first output for backward compatibility)
   const targetOutputs = activation.outputs
     ? getTargetOutputs(outputs, activation.outputs)
-    : [outputs[0]];
+    : outputs;
 
   // Output to target outputs (using addTokensToOutput for FIFO overflow handling)
   const resultToken: Token = { type: firstTokenType, value: result };

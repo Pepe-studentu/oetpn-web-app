@@ -110,7 +110,7 @@ export interface ClearActivation extends BaseActivation {
 export interface ArithmeticActivation extends BaseActivation {
   type: 'Add' | 'Sub' | 'Multiply';
   inputs: InputReference[]; // Must have 2+ inputs
-  outputs?: number[]; // Optional: 1-based output numbers (undefined = first output only)
+  outputs?: number[]; // Optional: 1-based output numbers (undefined = all outputs)
 }
 
 /**

@@ -373,6 +373,19 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
     return true;
   };
 
+  const outputsField = outputCount > 0 && (
+    <div className="form-field">
+      <label htmlFor="outputs-selection">Outputs (optional):</label>
+      <input
+        id="outputs-selection"
+        type="text"
+        value={outputsText}
+        onChange={(e) => setOutputsText(e.target.value)}
+        placeholder="e.g., 1, 3 (empty = all)"
+      />
+    </div>
+  );
+
   return (
     <div className="activation-builder">
       <h4>{activation ? 'Edit Activation' : 'Add Activation'}</h4>
@@ -428,18 +441,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
               </div>
 
           {/* Output selection for Move/Copy only */}
-          {(type === 'Move' || type === 'Copy') && outputCount > 0 && (
-            <div className="form-field">
-              <label htmlFor="outputs-selection">Outputs (optional):</label>
-              <input
-                id="outputs-selection"
-                type="text"
-                value={outputsText}
-                onChange={(e) => setOutputsText(e.target.value)}
-                placeholder="e.g., 1, 3 (empty = all)"
-              />
-            </div>
-          )}
+          {(type === 'Move' || type === 'Copy') && outputCount > 0 && outputsField}
         </>
       )}
 
@@ -493,18 +495,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
           </div>
 
           {/* Output selection for arithmetic */}
-          {outputCount > 0 && (
-            <div className="form-field">
-              <label htmlFor="outputs-selection">Outputs (optional):</label>
-              <input
-                id="outputs-selection"
-                type="text"
-                value={outputsText}
-                onChange={(e) => setOutputsText(e.target.value)}
-                placeholder="e.g., 1, 3 (empty = first output)"
-              />
-            </div>
-          )}
+          {outputsField}
         </>
       )}
 
@@ -581,18 +572,7 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
             />
           </div>
 
-          {outputCount > 0 && (
-            <div className="form-field">
-              <label htmlFor="outputs-selection">Outputs (optional):</label>
-              <input
-                id="outputs-selection"
-                type="text"
-                value={outputsText}
-                onChange={(e) => setOutputsText(e.target.value)}
-                placeholder="e.g., 1, 3 (empty = all)"
-              />
-            </div>
-          )}
+          {outputsField}
 
           <div className="info-message">
             SetCarTargets takes a car token and a string token (e.g., "hotel1, exit2"),
@@ -603,23 +583,13 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
 
       {/* Output info */}
       <div className="info-message">
-        {type === 'Clear'
-          ? 'Outputs to: All output places'
-          : type === 'ConsumeInput'
+        {type === 'ConsumeInput'
           ? 'Outputs to: None (tokens are consumed from input, no output)'
           : type === 'SendOverNetwork'
           ? 'Outputs to: Network (tokens consumed locally)'
-          : type === 'SetCarTargets'
-          ? outputsText.trim() !== ''
-            ? `Outputs to: ${outputsText} (specified outputs only)`
-            : 'Outputs to: All output places'
-          : (type === 'Add' || type === 'Sub' || type === 'Multiply')
-          ? outputsText.trim() !== ''
-            ? `Outputs to: ${outputsText} (specified outputs only)`
-            : 'Outputs to: Output1 (first output place)'
           : outputsText.trim() !== ''
           ? `Outputs to: ${outputsText} (specified outputs only)`
-          : 'Outputs to: All output places (tokens are cloned to each)'}
+          : 'Outputs to: All output places'}
       </div>
 
       {/* Validation Errors */}
