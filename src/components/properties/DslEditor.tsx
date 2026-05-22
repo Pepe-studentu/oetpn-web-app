@@ -56,7 +56,7 @@ export default function DslEditor({
   mode,
   inputTypes,
   outputCount,
-  minHeight = '4.5rem',
+  minHeight = '2rem',
   placeholder,
   onBlur,
   id,
