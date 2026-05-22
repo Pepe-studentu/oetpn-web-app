@@ -29,6 +29,13 @@ import { getConsumedInputNumbers } from '../activations/utils';
 
 export interface ASTNode {
   type: string;
+  /**
+   * Optional source span of the node's identifying token (a property/method/
+   * function name, or a $N/$outN reference). Set by the parser; used by the
+   * editor to underline semantic diagnostics at the exact spot.
+   */
+  from?: number;
+  to?: number;
 }
 
 export interface NumberLiteral extends ASTNode {

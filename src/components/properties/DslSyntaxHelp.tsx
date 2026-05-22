@@ -76,6 +76,28 @@ const DslSyntaxHelp: React.FC<DslSyntaxHelpProps> = ({ mode, inputPlaces, output
                 </li>
               </ul>
 
+              <h4>How values become tokens</h4>
+              <ul>
+                <li>
+                  A place is a buffer of tokens. <code>$out1 := value</code>{' '}
+                  pushes onto the front of output place 1.
+                </li>
+                <li>
+                  A <strong>list</strong> spreads: each element becomes its own
+                  token. <code>$out1 := split($1[0], ",")</code> on{' '}
+                  <code>"a,b"</code> pushes <em>two</em> tokens, <code>a</code>{' '}
+                  and <code>b</code> — likewise <code>list(...)</code>.
+                </li>
+                <li>
+                  A scalar or a composite value (a car, a record — anything
+                  with named fields) is a single token. A car's{' '}
+                  <code>.targets</code> list stays inside the one car token.
+                </li>
+                <li>
+                  An empty list pushes nothing — a way to emit conditionally.
+                </li>
+              </ul>
+
               <h4>Token consumption</h4>
               <ul>
                 <li>

@@ -62,7 +62,14 @@ export const executeExpression: ExecutorFn = (
       const idx = outputNumber - 1;
       const output = outputs[idx] as { type: string } | undefined;
       if (!output) return;
-      addTokensToOutput(output, [{ type: output.type, value }], context?.rng);
+      // A bare list spreads into one token per element (so split()/list()
+      // emit separate tokens, and an empty list emits nothing). A scalar or
+      // an object — every composite type's value is a schema object — is one
+      // token.
+      const tokens: Token[] = Array.isArray(value)
+        ? value.map((v) => ({ type: output.type, value: v }))
+        : [{ type: output.type, value }];
+      addTokensToOutput(output, tokens, context?.rng);
     },
   };
 

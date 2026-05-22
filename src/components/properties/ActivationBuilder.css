@@ -28,8 +28,13 @@
 
 .form-field > select,
 .form-field > input[type="text"],
-.form-field > .input-selector {
+.form-field > .input-selector,
+.form-field > .dsl-editor {
   flex: 1;
+}
+
+.form-field:has(> .dsl-editor) {
+  align-items: stretch;
 }
 
 .form-field select,

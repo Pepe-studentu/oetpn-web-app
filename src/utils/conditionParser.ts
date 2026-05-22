@@ -36,6 +36,28 @@ import type {
 } from '../models/guards';
 
 // ============================================================================
+// Errors
+// ============================================================================
+
+/**
+ * A parse/lex error that knows where it happened. `position` is a 0-based
+ * character offset into the source; `length` is how many characters the
+ * offending span covers. It extends Error and keeps the same human-readable
+ * message, so existing `catch` sites and message-matching tests are
+ * unaffected — the editor's linter just gets a precise span to underline.
+ */
+export class DslError extends Error {
+  position: number;
+  length: number;
+  constructor(message: string, position: number, length: number = 1) {
+    super(message);
+    this.name = 'DslError';
+    this.position = position;
+    this.length = Math.max(1, length);
+  }
+}
+
+// ============================================================================
 // Token Types
 // ============================================================================
 
@@ -126,7 +148,7 @@ class Lexer {
     }
     const value = parseFloat(numStr);
     if (isNaN(value)) {
-      throw new Error(`Invalid number at position ${start}: ${numStr}`);
+      throw new DslError(`Invalid number at position ${start}: ${numStr}`, start, numStr.length);
     }
     return { type: TokenType.NUMBER, value, position: start };
   }
@@ -153,7 +175,7 @@ class Lexer {
       this.advance();
     }
     if (this.current !== quote) {
-      throw new Error(`Unterminated string at position ${start}`);
+      throw new DslError(`Unterminated string at position ${start}`, start, Math.max(1, this.pos - start));
     }
     this.advance();
     return { type: TokenType.STRING, value: str, position: start };
@@ -203,7 +225,7 @@ class Lexer {
 
     // $<digits> → PLACE_REF
     if (this.current === null || !/[0-9]/.test(this.current)) {
-      throw new Error(`Invalid $-reference at position ${start}: expected digit, 'out<n>', or 't' after '$'`);
+      throw new DslError(`Invalid $-reference at position ${start}: expected digit, 'out<n>', or 't' after '$'`, start, 2);
     }
     let numStr = '';
     while (this.current !== null && /[0-9]/.test(this.current)) {
@@ -253,7 +275,7 @@ class Lexer {
         case ',': tokens.push({ type: TokenType.COMMA, value: ',', position: start }); this.advance(); break;
         case ';': tokens.push({ type: TokenType.SEMICOLON, value: ';', position: start }); this.advance(); break;
         default:
-          throw new Error(`Unexpected character at position ${start}: '${this.current}'`);
+          throw new DslError(`Unexpected character at position ${start}: '${this.current}'`, start, 1);
       }
     }
 
@@ -265,6 +287,13 @@ class Lexer {
 // ============================================================================
 // Parser
 // ============================================================================
+
+/** Best-effort source span of a token, for error squiggles. */
+function tokenLength(t: Token): number {
+  if (t.type === TokenType.EOF) return 1;
+  if (t.type === TokenType.STRING) return String(t.value ?? '').length + 2;
+  return String(t.value ?? '').length || 1;
+}
 
 class Parser {
   private tokens: Token[];
@@ -286,7 +315,7 @@ class Parser {
   private consume(type: TokenType, message: string): Token {
     if (this.check(type)) return this.advance();
     const t = this.peek();
-    throw new Error(`${message} at position ${t.position}`);
+    throw new DslError(`${message} at position ${t.position}`, t.position, tokenLength(t));
   }
 
   // expression → logicalOr
@@ -371,29 +400,38 @@ class Parser {
     while (true) {
       if (this.match(TokenType.LBRACKET)) {
         this.consume(TokenType.NUMBER, 'Expected number inside brackets');
-        const index = this.previous().value;
+        const numTok = this.previous();
+        const index = numTok.value;
         if (!Number.isInteger(index) || index < 0) {
-          throw new Error(`Token index must be a non-negative integer, got ${index}`);
+          throw new DslError(`Token index must be a non-negative integer, got ${index}`, numTok.position, tokenLength(numTok));
         }
-        this.consume(TokenType.RBRACKET, "Expected ']' after token index");
+        const rbracket = this.consume(TokenType.RBRACKET, "Expected ']' after token index");
         // [index] is only meaningful directly after a PlaceReference.
         // For everything else, raise a clear error.
         if (expr.type !== 'PlaceReference') {
-          throw new Error(`Token index [${index}] is only valid after a place reference like $1`);
+          throw new DslError(`Token index [${index}] is only valid after a place reference like $1`, numTok.position, tokenLength(numTok));
         }
         expr = {
           type: 'TokenAccess',
           place: expr as PlaceReference,
           index,
+          from: expr.from,
+          to: rbracket.position + 1,
         } as TokenAccess;
       } else if (this.match(TokenType.DOT)) {
-        this.consume(TokenType.IDENTIFIER, "Expected property or method name after '.'");
-        const name = this.previous().value;
+        const nameTok = this.consume(TokenType.IDENTIFIER, "Expected property or method name after '.'");
+        const name = nameTok.value;
         if (this.match(TokenType.LPAREN)) {
           const args = this.parseCallArgs();
-          expr = { type: 'MethodCall', object: expr, method: name, args } as MethodCall;
+          expr = {
+            type: 'MethodCall', object: expr, method: name, args,
+            from: nameTok.position, to: nameTok.position + String(name).length,
+          } as MethodCall;
         } else {
-          expr = { type: 'PropertyAccess', object: expr, property: name } as PropertyAccess;
+          expr = {
+            type: 'PropertyAccess', object: expr, property: name,
+            from: nameTok.position, to: nameTok.position + String(name).length,
+          } as PropertyAccess;
         }
       } else {
         break;
@@ -431,21 +469,28 @@ class Parser {
       return { type: 'TransitionTagsReference' } as TransitionTagsReference;
     }
     if (this.match(TokenType.PLACE_REF)) {
-      const inputNumber = this.previous().value;
-      return { type: 'PlaceReference', inputNumber } as PlaceReference;
+      const tok = this.previous();
+      const inputNumber = tok.value;
+      return {
+        type: 'PlaceReference', inputNumber,
+        from: tok.position, to: tok.position + String(inputNumber).length + 1,
+      } as PlaceReference;
     }
     if (this.match(TokenType.OUTPUT_REF)) {
       const t = this.previous();
-      throw new Error(`$out${t.value} is only valid on the left-hand side of ':=' at position ${t.position}`);
+      throw new DslError(`$out${t.value} is only valid on the left-hand side of ':=' at position ${t.position}`, t.position, tokenLength(t));
     }
     if (this.match(TokenType.IDENTIFIER)) {
       const name = this.previous().value;
       const namePos = this.previous().position;
       if (this.match(TokenType.LPAREN)) {
         const args = this.parseCallArgs();
-        return { type: 'FunctionCall', name, args } as FunctionCall;
+        return {
+          type: 'FunctionCall', name, args,
+          from: namePos, to: namePos + String(name).length,
+        } as FunctionCall;
       }
-      throw new Error(`Bare identifier '${name}' at position ${namePos}. Did you mean '${name}(...)' or '$1.${name}'?`);
+      throw new DslError(`Bare identifier '${name}' at position ${namePos}. Did you mean '${name}(...)' or '$1.${name}'?`, namePos, String(name).length);
     }
     if (this.match(TokenType.LPAREN)) {
       const expr = this.expression();
@@ -453,14 +498,14 @@ class Parser {
       return expr;
     }
     const token = this.peek();
-    throw new Error(`Unexpected token at position ${token.position}: ${token.value}`);
+    throw new DslError(`Unexpected token at position ${token.position}: ${token.value}`, token.position, tokenLength(token));
   }
 
   public parseExpression(): Expression {
     const expr = this.expression();
     if (!this.isAtEnd()) {
       const t = this.peek();
-      throw new Error(`Unexpected token at position ${t.position}: ${t.value}`);
+      throw new DslError(`Unexpected token at position ${t.position}: ${t.value}`, t.position, tokenLength(t));
     }
     return expr;
   }
@@ -481,7 +526,7 @@ class Parser {
       const value = this.expression();
       if (!this.isAtEnd()) {
         const t = this.peek();
-        throw new Error(`Unexpected token at position ${t.position}: ${t.value}`);
+        throw new DslError(`Unexpected token at position ${t.position}: ${t.value}`, t.position, tokenLength(t));
       }
       statements.push({
         type: 'OutputAssignment',
@@ -502,7 +547,7 @@ class Parser {
       }
       if (!this.isAtEnd()) {
         const t = this.peek();
-        throw new Error(`Expected ';' between statements at position ${t.position}`);
+        throw new DslError(`Expected ';' between statements at position ${t.position}`, t.position, tokenLength(t));
       }
     }
 
@@ -516,10 +561,13 @@ class Parser {
   private parseOutputTarget(): OutputReference {
     if (this.match(TokenType.OUTPUT_REF)) {
       const t = this.previous();
-      return { type: 'OutputReference', outputNumber: t.value } as OutputReference;
+      return {
+        type: 'OutputReference', outputNumber: t.value,
+        from: t.position, to: t.position + 4 + String(t.value).length,
+      } as OutputReference;
     }
     const t = this.peek();
-    throw new Error(`Expected $outN at position ${t.position}, got ${t.value}`);
+    throw new DslError(`Expected $outN at position ${t.position}, got ${t.value}`, t.position, tokenLength(t));
   }
 }
 

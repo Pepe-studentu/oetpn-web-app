@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Condition } from '../../models/guards';
 import { parseCondition } from '../../utils/conditionParser';
 import {
@@ -6,6 +6,7 @@ import {
   type InputPlaceInfo,
 } from '../../utils/conditionTopologyValidator';
 import DslSyntaxHelp from './DslSyntaxHelp';
+import DslEditor from './DslEditor';
 import './ConditionBuilder.css';
 
 interface ConditionBuilderProps {
@@ -23,7 +24,6 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
   onValidationChange,
   autoFocus = false,
 }) => {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(condition.text);
   const [topologyErrors, setTopologyErrors] = useState<string[]>([]);
   const [localAst, setLocalAst] = useState(condition.ast);
@@ -126,22 +126,8 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run on mount
 
-  // Auto-focus the textarea if requested (for new guards)
-  useEffect(() => {
-    if (autoFocus && textareaRef.current) {
-      textareaRef.current.focus();
-    }
-  }, [autoFocus]);
-
   const handleBlur = () => {
     parseAndValidate(text);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    // Allow Ctrl+Enter to blur (trigger parse)
-    if (e.ctrlKey && e.key === 'Enter') {
-      (e.currentTarget as HTMLTextAreaElement).blur();
-    }
   };
 
   const hasParseError = localParseError !== undefined && text.trim() !== '';
@@ -150,17 +136,16 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
 
   return (
     <div className="condition-builder">
-      <label htmlFor="condition-text" />
-      <textarea
-        ref={textareaRef}
+      <DslEditor
         id="condition-text"
-        className={`condition-textarea ${hasParseError || hasTopologyError ? 'error' : ''}`}
+        mode="condition"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={setText}
         onBlur={handleBlur}
-        onKeyDown={handleKeyDown}
+        autoFocus={autoFocus}
+        inputTypes={inputPlaces.map((p) => p.placeType)}
+        outputCount={0}
         placeholder="e.g., $1.count > 0 && $2[0] < 5"
-        rows={4}
       />
 
       {hasParseError && (

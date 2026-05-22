@@ -16,6 +16,7 @@ import { constructActivation } from '../../activations/utils';
 import { parseProgram } from '../../utils/conditionParser';
 import InputSelector from './InputSelector';
 import DslSyntaxHelp from './DslSyntaxHelp';
+import DslEditor from './DslEditor';
 import './ActivationBuilder.css';
 
 interface ActivationBuilderProps {
@@ -228,12 +229,14 @@ const ActivationBuilder = forwardRef<ActivationBuilderRef, ActivationBuilderProp
         <>
           <div className="form-field">
             <label htmlFor="expression-body">Expression:</label>
-            <textarea
+            <DslEditor
               id="expression-body"
+              mode="activation"
               value={expressionText}
-              onChange={(e) => setExpressionText(e.target.value)}
-              rows={10}
-              style={{ fontFamily: 'monospace', fontSize: '13px', width: '100%' }}
+              onChange={setExpressionText}
+              inputTypes={inputPlaces.map((p) => p.placeType)}
+              outputCount={outputCount}
+              minHeight="11rem"
               placeholder={'$out1 := gcd($1[0], $2[0])'}
             />
           </div>
