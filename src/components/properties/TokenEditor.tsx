@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { Token } from '../../types';
 import { getType } from '../../mods/types';
+import { resolveValueEditor } from '../../mods/ui';
 import './TokenEditor.css';
 
 interface TokenEditorProps {
@@ -29,10 +30,7 @@ const TokenEditor: React.FC<TokenEditorProps> = ({ token, placeType, onSave, onC
     if (!typeDef) {
       return <div className="error-message">Unknown token type: {placeType}</div>;
     }
-    const Editor = typeDef.ValueEditor;
-    if (!Editor) {
-      return <div className="error-message">No editor registered for type: {placeType}</div>;
-    }
+    const Editor = resolveValueEditor(placeType);
     return (
       <Editor
         value={editedToken.value}

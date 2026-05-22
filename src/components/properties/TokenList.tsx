@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { Token } from '../../types';
 import { getType } from '../../mods/types';
+import { resolveInList } from '../../mods/ui';
 import TokenEditor from './TokenEditor';
 import './TokenList.css';
 
@@ -22,7 +23,7 @@ function createEmptyToken(placeType: string): Token {
 const TokenList: React.FC<TokenListProps> = ({ tokens, placeType, onChange, capacity }) => {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const typeDef = getType(placeType);
+  const renderInList = resolveInList(placeType);
 
   const handleDelete = (index: number) => {
     onChange(tokens.filter((_, i) => i !== index));
@@ -83,11 +84,7 @@ const TokenList: React.FC<TokenListProps> = ({ tokens, placeType, onChange, capa
         {tokens.map((token, index) => (
           <div key={index} className="token-item">
             <span className="token-display">
-              {typeDef?.renderInList
-                ? typeDef.renderInList(token.value)
-                : typeDef?.format
-                  ? typeDef.format(token.value)
-                  : String(token.value)}
+              {renderInList(token.value)}
             </span>
             <div className="token-actions">
               <button className="edit-btn" onClick={() => setEditingIndex(index)}>Edit</button>

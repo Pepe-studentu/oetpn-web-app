@@ -1,67 +1,23 @@
-import React from 'react';
-import { Box, TextField, Typography } from '@mui/material';
 import { attachUI } from '../types';
 import type { RandomizerConfigEditorProps, ValueEditorProps } from '../types';
-import { renderPrimitiveInPlace } from '../_renderShared';
+import { ModField, ModNumberInput, ModRow } from '../../ui';
 import type { IntegerConfig } from './integer';
 
-const ValueEditor: React.FC<ValueEditorProps<number>> = ({ value, onChange, autoFocus }) => (
-  <input
-    type="text"
-    value={value}
-    autoFocus={autoFocus}
-    onChange={(e) => {
-      const v = e.target.value;
-      if (v === '' || v === '-') {
-        onChange(0);
-      } else {
-        const parsed = parseInt(v, 10);
-        if (!isNaN(parsed)) onChange(parsed);
-      }
-    }}
-  />
-);
+function ValueEditor({ value, onChange, autoFocus }: ValueEditorProps<number>) {
+  return <ModNumberInput value={value} onChange={onChange} integer autoFocus={autoFocus} />;
+}
 
-const ConfigEditor: React.FC<RandomizerConfigEditorProps<IntegerConfig>> = ({ config, onChange }) => {
-  const [minStr, setMinStr] = React.useState(String(config.min));
-  const [maxStr, setMaxStr] = React.useState(String(config.max));
+function ConfigEditor({ config, onChange }: RandomizerConfigEditorProps<IntegerConfig>) {
   return (
-    <Box>
-      <TextField
-        label="Minimum"
-        type="text"
-        fullWidth
-        value={minStr}
-        onChange={(e) => {
-          setMinStr(e.target.value);
-          const parsed = parseInt(e.target.value, 10);
-          if (!isNaN(parsed)) onChange({ ...config, min: parsed });
-        }}
-        sx={{ mb: 2 }}
-      />
-      <TextField
-        label="Maximum"
-        type="text"
-        fullWidth
-        value={maxStr}
-        onChange={(e) => {
-          setMaxStr(e.target.value);
-          const parsed = parseInt(e.target.value, 10);
-          if (!isNaN(parsed)) onChange({ ...config, max: parsed });
-        }}
-      />
-      {config.min > config.max && (
-        <Typography color="error" variant="body2" sx={{ mt: 1 }}>
-          Minimum must be ≤ maximum.
-        </Typography>
-      )}
-    </Box>
+    <ModRow>
+      <ModField label="Minimum">
+        <ModNumberInput value={config.min} onChange={(min) => onChange({ ...config, min })} integer />
+      </ModField>
+      <ModField label="Maximum">
+        <ModNumberInput value={config.max} onChange={(max) => onChange({ ...config, max })} integer />
+      </ModField>
+    </ModRow>
   );
-};
+}
 
-attachUI<number, IntegerConfig>('integer', {
-  renderInPlace: renderPrimitiveInPlace,
-  renderInList: (v) => String(v),
-  ValueEditor,
-  ConfigEditor,
-});
+attachUI<number, IntegerConfig>('integer', { ValueEditor, ConfigEditor });

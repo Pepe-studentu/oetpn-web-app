@@ -2,13 +2,12 @@ import { memo } from 'react';
 import { Handle, Position } from 'reactflow';
 import type { NodeProps } from 'reactflow';
 import type { PlaceData } from '../../types';
-import { getType } from '../../mods/types';
+import { resolveInPlace } from '../../mods/ui';
 import './PlaceNode.css';
 
 const PlaceNode = memo(({ data, selected }: NodeProps<PlaceData>) => {
-  const typeDef = getType(data.type);
   const tokenValues = data.tokens.map((t) => t.value);
-  const renderedTokens = typeDef?.renderInPlace?.(tokenValues) ?? null;
+  const renderedTokens = resolveInPlace(data.type)(tokenValues);
 
   return (
     <div className={`place-node ${selected ? 'selected' : ''}`}>

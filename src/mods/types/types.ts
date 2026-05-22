@@ -4,14 +4,16 @@ import type { IRNG } from '../../utils/rng';
 /**
  * Mod-friendly type system. Each place/token type is split in two files:
  *
- *   <name>/data.ts  - worker-safe: schema, default value, randomization,
- *                     methods, format. Pure TS, no JSX.
- *   <name>/ui.tsx   - main-thread only: renderInPlace, renderInList,
- *                     ValueEditor, randomizer ConfigEditor.
+ *   <name>.ts     - worker-safe: schema, default value, randomization,
+ *                   methods, format. Pure TS, no JSX. Calls registerType().
+ *   <name>.ui.tsx - main-thread only: renderInPlace, renderInList,
+ *                   ValueEditor, randomizer ConfigEditor. Calls attachUI().
  *
- * data.ts calls registerType(...); ui.tsx calls attachUI(...).
+ * The UI half is OPTIONAL. A type that only bundles fields together (a
+ * "Result", a "Coordinate") can skip the .ui.tsx file entirely: the registry
+ * generates a schema-driven editor and renderers from `schema`.
  *
- * This split exists so the simulation worker bundle stays free of React/MUI
+ * The split exists so the simulation worker bundle stays free of React/MUI
  * (and Vite's react-refresh injection, which references `window`).
  */
 
@@ -19,8 +21,9 @@ export type TokenValue = unknown;
 
 export interface FieldSchema {
   name: string;
-  /** A registered type id, or 'any' for free-form. Used by the DSL later. */
+  /** A registered type id (e.g. 'string'), or 'any' for free-form. */
   type: string;
+  /** Human-readable label; defaults to `name` in generated editors. */
   label?: string;
 }
 
@@ -41,49 +44,87 @@ export interface RandomizerData<TValue = TokenValue, TConfig = unknown> {
 }
 
 /**
- * Data-only part of a type definition. Safe to import from the worker.
+ * Data-only part of a type definition, fully populated. Safe to import from
+ * the worker. `createDefaultValue` and `format` are always present here
+ * because registerType() fills in schema-derived defaults when omitted.
  */
 export interface TypeData<TValue = TokenValue, TConfig = unknown> {
-  /** Stable id used in saved nets (e.g. 'integer', 'car'). */
   id: string;
-  /** Human-readable label for the place-type dropdown. */
   label: string;
-  /** Schema for composite types. Empty array for primitives. */
   schema: FieldSchema[];
-  /** Default token value when adding a new token to a place of this type. */
   createDefaultValue: () => TValue;
-  /** Plain-text formatter for logs / fallbacks. */
   format: (value: TValue) => string;
-  /** Optional methods callable from the DSL (Pillar C). */
   methods?: Record<string, (value: TValue, ...args: unknown[]) => unknown>;
-  /** Optional randomizer (data side only). UI is attached separately. */
   randomizer?: RandomizerData<TValue, TConfig>;
-  /** Optional description shown in the type dropdown tooltip. */
   description?: string;
 }
 
 /**
- * UI-only part of a type definition. Attached by the type's ui.tsx file.
- * Importing UI code from worker bundles is forbidden (React/MUI/JSX).
+ * What a mod author actually passes to registerType(). `createDefaultValue`
+ * and `format` are optional: when omitted they are generated from `schema`.
+ */
+export type TypeDataInput<TValue = TokenValue, TConfig = unknown> =
+  Omit<TypeData<TValue, TConfig>, 'createDefaultValue' | 'format'> & {
+    createDefaultValue?: () => TValue;
+    format?: (value: TValue) => string;
+  };
+
+/**
+ * UI-only part of a type definition. Every field is optional — a type can
+ * attach just the pieces it wants to customize and let the rest fall back
+ * to schema-driven defaults.
  */
 export interface TypeUI<TValue = TokenValue, TConfig = unknown> {
-  /** Render the token list inside a place's circle (canvas). */
-  renderInPlace: (values: TValue[]) => ReactNode;
-  /** Render a single token in the token list editor (right panel). */
-  renderInList: (value: TValue) => ReactNode;
-  /** Right-panel editor for a single token value. */
-  ValueEditor: ComponentType<ValueEditorProps<TValue>>;
-  /** Editor for the randomizer config. Required if randomizer is defined. */
+  renderInPlace?: (values: TValue[]) => ReactNode;
+  renderInList?: (value: TValue) => ReactNode;
+  ValueEditor?: ComponentType<ValueEditorProps<TValue>>;
+  /** Editor for the randomizer config. Required if a randomizer is defined. */
   ConfigEditor?: ComponentType<RandomizerConfigEditorProps<TConfig>>;
 }
 
 export type TypeDefinition<TValue = TokenValue, TConfig = unknown> =
-  TypeData<TValue, TConfig> & Partial<TypeUI<TValue, TConfig>>;
+  TypeData<TValue, TConfig> & TypeUI<TValue, TConfig>;
 
 const registry = new Map<string, TypeDefinition>();
 const orderedIds: string[] = [];
 
-export function registerType<TValue, TConfig>(data: TypeData<TValue, TConfig>): void {
+/** Build a default token value from a schema (each field gets its type's default). */
+function schemaDefaultValue(schema: FieldSchema[]): () => TokenValue {
+  return () => {
+    if (schema.length === 0) return null;
+    const obj: Record<string, unknown> = {};
+    for (const f of schema) {
+      const fieldType = registry.get(f.type);
+      obj[f.name] = fieldType ? fieldType.createDefaultValue() : null;
+    }
+    return obj;
+  };
+}
+
+/** Build a default plain-text formatter from a schema. */
+function schemaFormat(schema: FieldSchema[]): (value: TokenValue) => string {
+  return (value) => {
+    if (value === null || value === undefined) return '';
+    if (typeof value !== 'object') return String(value);
+    const obj = value as Record<string, unknown>;
+    return schema
+      .map((f) => {
+        const ft = registry.get(f.type);
+        const fv = obj[f.name];
+        const formatted = ft ? ft.format(fv) : String(fv);
+        return `${f.label ?? f.name}: ${formatted}`;
+      })
+      .join(', ');
+  };
+}
+
+export function registerType<TValue, TConfig>(input: TypeDataInput<TValue, TConfig>): void {
+  const data: TypeData = {
+    ...input,
+    createDefaultValue: input.createDefaultValue ?? schemaDefaultValue(input.schema),
+    format: (input.format ?? schemaFormat(input.schema)) as (value: TokenValue) => string,
+  } as TypeData;
+
   const existing = registry.get(data.id);
   if (existing) {
     Object.assign(existing, data);
@@ -93,12 +134,10 @@ export function registerType<TValue, TConfig>(data: TypeData<TValue, TConfig>): 
   }
 }
 
-export function attachUI<TValue, TConfig>(id: string, ui: TypeUI<TValue, TConfig>): void {
+export function attachUI<TValue, TConfig>(id: string, ui: Partial<TypeUI<TValue, TConfig>>): void {
   const existing = registry.get(id);
   if (!existing) {
     console.warn(`[TypeRegistry] attachUI called for unknown type '${id}'. Did you forget to register its data file?`);
-    registry.set(id, ui as unknown as TypeDefinition);
-    orderedIds.push(id);
     return;
   }
   Object.assign(existing, ui);

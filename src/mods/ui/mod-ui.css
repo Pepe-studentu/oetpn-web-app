@@ -1,0 +1,241 @@
+/*
+ * Mod UI primitives stylesheet.
+ *
+ * ALL presentation for type-mod editors lives here. Mod .ui.tsx files compose
+ * the components in primitives.tsx and never write inline styles. The only
+ * legitimate inline style in a mod file is a value that comes from token data
+ * (e.g. a car's color).
+ */
+
+.mod-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.mod-field:last-child {
+  margin-bottom: 0;
+}
+
+.mod-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+}
+
+.mod-field-hint {
+  font-size: 11px;
+  color: #777;
+  line-height: 1.4;
+}
+
+.mod-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.mod-row > .mod-field {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+/* Text / number / color text inputs */
+.mod-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.mod-input:focus {
+  outline: none;
+  border-color: #4a90e2;
+  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.12);
+}
+
+.mod-input.mod-input-invalid {
+  border-color: #dc3545;
+}
+
+.mod-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  resize: vertical;
+  min-height: 56px;
+}
+
+.mod-textarea:focus {
+  outline: none;
+  border-color: #4a90e2;
+  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.12);
+}
+
+/* Checkbox */
+.mod-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #333;
+  cursor: pointer;
+}
+
+.mod-checkbox-label input {
+  margin: 0;
+}
+
+/* Select */
+.mod-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 13px;
+  background: #fff;
+}
+
+.mod-select:focus {
+  outline: none;
+  border-color: #4a90e2;
+}
+
+/* Color input: swatch + hex text field */
+.mod-color {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.mod-color input[type='color'] {
+  width: 38px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mod-color .mod-input {
+  flex: 1;
+}
+
+/* Slider */
+.mod-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mod-slider input[type='range'] {
+  width: 100%;
+  accent-color: #4a90e2;
+}
+
+.mod-slider-value {
+  font-size: 12px;
+  color: #555;
+  align-self: flex-end;
+}
+
+/* Chip list (pool editors) */
+.mod-chiplist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mod-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.mod-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 10px;
+  background: #e9eef5;
+  border-radius: 12px;
+  font-size: 12px;
+  color: #2b3a4a;
+}
+
+.mod-chip-remove {
+  border: none;
+  background: #c6d2e0;
+  color: #2b3a4a;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.mod-chip-remove:hover {
+  background: #aebccd;
+}
+
+.mod-chip-empty {
+  font-size: 12px;
+  color: #999;
+  font-style: italic;
+}
+
+.mod-chip-add {
+  display: flex;
+  gap: 6px;
+}
+
+.mod-chip-add .mod-input {
+  flex: 1;
+}
+
+.mod-btn {
+  padding: 6px 12px;
+  border: 1px solid #4a90e2;
+  background: #fff;
+  color: #4a90e2;
+  border-radius: 4px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.mod-btn:hover {
+  background: #f0f6fd;
+}
+
+.mod-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Schema-driven editor wrapper */
+.mod-schema-editor {
+  display: flex;
+  flex-direction: column;
+}
+
+.mod-fallback-editor {
+  font-size: 12px;
+  color: #999;
+  font-style: italic;
+  padding: 6px 0;
+}

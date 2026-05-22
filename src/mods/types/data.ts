@@ -12,6 +12,7 @@ import './builtins/string';
 import './builtins/boolean';
 import './car';
 import './builtins/fuzzy';
+import './result';
 
 export {
   getType,
