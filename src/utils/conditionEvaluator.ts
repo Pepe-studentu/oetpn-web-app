@@ -1,16 +1,21 @@
 /**
- * Condition Evaluator for OETPN Guards
+ * Expression Evaluator for the OETPN DSL.
  *
- * Evaluates parsed condition AST against runtime context to produce boolean results.
- * Supports:
- * - Place properties (.count, .hasCarForMe)
- * - Token access and properties
- * - All arithmetic and logical operators
- * - Car routing logic
+ * Drives both guard conditions (single boolean expression) and Expression
+ * activations (programs of `$outN := <expr>;` statements). The same AST
+ * vocabulary applies; only the entry point and the available statement nodes
+ * differ.
+ *
+ * Property access on a token resolves field lookups via plain JS first
+ * (composite tokens are normal objects), so `$1[0].isBus` and `$1[0].pos.x`
+ * both work without any per-type hard-coding here.
+ *
+ * Method calls on tokens dispatch through the TypeRegistry's `methods` map
+ * (each type mod owns its callable methods). Free functions dispatch through
+ * the FunctionRegistry (src/mods/stdlib/).
  */
 
 import type {
-  ASTNode,
   Expression,
   NumberLiteral,
   StringLiteral,
@@ -18,324 +23,282 @@ import type {
   PlaceReference,
   TokenAccess,
   PropertyAccess,
+  MethodCall,
+  FunctionCall,
   BinaryOperation,
   UnaryOperation,
   EvaluationContext,
+  Program,
+  ProgramContext,
 } from '../models/guards';
+import { getType } from '../mods/types/data';
+import { getFunction } from '../mods/stdlib';
+
+const NON_EXISTENT_TOKEN = Symbol('non-existent-token');
+
+function isNonExistent(v: unknown): boolean {
+  return v === NON_EXISTENT_TOKEN
+    || (typeof v === 'object' && v !== null && (v as Record<string, unknown>).__nonExistentToken === true);
+}
 
 /**
- * Evaluate a condition expression to a boolean result
- *
- * @param ast - Parsed condition AST
- * @param context - Runtime evaluation context (input places, transition info)
- * @returns Boolean result
- * @throws Error if condition doesn't evaluate to boolean or runtime errors occur
+ * Evaluate a guard condition. Must produce a boolean.
  */
-export function evaluateCondition(
-  ast: Expression,
-  context: EvaluationContext
-): boolean {
+export function evaluateCondition(ast: Expression, context: EvaluationContext): boolean {
   const result = evaluate(ast, context);
-
+  if (isNonExistent(result)) return false;
   if (typeof result !== 'boolean') {
-    throw new Error(
-      `Condition must evaluate to boolean, got ${typeof result}: ${result}`
-    );
+    throw new Error(`Condition must evaluate to boolean, got ${typeof result}: ${result}`);
   }
-
   return result;
 }
 
 /**
- * Recursively evaluate an AST node
+ * Evaluate an Expression in a generic context. Returns the raw value.
  */
-function evaluate(node: Expression, context: EvaluationContext): any {
+export function evaluateExpression(ast: Expression, context: EvaluationContext): unknown {
+  return evaluate(ast, context);
+}
+
+/**
+ * Execute an activation Program. Each `$outN := <expr>;` evaluates the RHS
+ * and calls `context.writeOutput(N, value)`.
+ */
+export function evaluateProgram(program: Program, context: ProgramContext): void {
+  for (const stmt of program.statements) {
+    const value = evaluate(stmt.value, context);
+    if (isNonExistent(value)) {
+      throw new Error(`Activation tried to write a non-existent token value to $out${stmt.target.outputNumber}`);
+    }
+    if (stmt.target.outputNumber < 1 || stmt.target.outputNumber > context.outputCount) {
+      throw new Error(`Activation references $out${stmt.target.outputNumber} but the transition has ${context.outputCount} outputs`);
+    }
+    context.writeOutput(stmt.target.outputNumber, value);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Core dispatcher
+// ---------------------------------------------------------------------------
+
+function evaluate(node: Expression, context: EvaluationContext): unknown {
   switch (node.type) {
-    case 'NumberLiteral':
-      return (node as NumberLiteral).value;
-
-    case 'StringLiteral':
-      return (node as StringLiteral).value;
-
-    case 'BooleanLiteral':
-      return (node as BooleanLiteral).value;
-
-    case 'PlaceReference':
-      return evaluatePlaceReference(node as PlaceReference, context);
-
-    case 'TokenAccess':
-      return evaluateTokenAccess(node as TokenAccess, context);
-
-    case 'PropertyAccess':
-      return evaluatePropertyAccess(node as PropertyAccess, context);
-
-    case 'BinaryOperation':
-      return evaluateBinaryOperation(node as BinaryOperation, context);
-
-    case 'UnaryOperation':
-      return evaluateUnaryOperation(node as UnaryOperation, context);
-
+    case 'NumberLiteral': return (node as NumberLiteral).value;
+    case 'StringLiteral': return (node as StringLiteral).value;
+    case 'BooleanLiteral': return (node as BooleanLiteral).value;
+    case 'PlaceReference': return getInputPlace(node as PlaceReference, context);
+    case 'TransitionTagsReference': return context.transition.tags ?? [];
+    case 'TokenAccess': return evaluateTokenAccess(node as TokenAccess, context);
+    case 'PropertyAccess': return evaluatePropertyAccess(node as PropertyAccess, context);
+    case 'MethodCall': return evaluateMethodCall(node as MethodCall, context);
+    case 'FunctionCall': return evaluateFunctionCall(node as FunctionCall, context);
+    case 'BinaryOperation': return evaluateBinaryOperation(node as BinaryOperation, context);
+    case 'UnaryOperation': return evaluateUnaryOperation(node as UnaryOperation, context);
     default:
-      throw new Error(`Unknown AST node type: ${(node as any).type}`);
+      throw new Error(`Unknown AST node type: ${(node as { type: string }).type}`);
   }
 }
 
-/**
- * Evaluate a place reference ($1, $2, etc.)
- * Returns the place object itself
- */
-function evaluatePlaceReference(
-  node: PlaceReference,
-  context: EvaluationContext
-): any {
-  const inputIndex = node.inputNumber - 1; // Convert 1-based to 0-based
+// ---------------------------------------------------------------------------
+// Place / token resolution
+// ---------------------------------------------------------------------------
 
-  if (inputIndex < 0 || inputIndex >= context.inputs.length) {
-    throw new Error(
-      `Invalid input reference: $${node.inputNumber} (have ${context.inputs.length} inputs)`
-    );
+function getInputPlace(node: PlaceReference, context: EvaluationContext): EvaluationContext['inputs'][number] {
+  const idx = node.inputNumber - 1;
+  if (idx < 0 || idx >= context.inputs.length) {
+    throw new Error(`Invalid input reference: $${node.inputNumber} (have ${context.inputs.length} inputs)`);
   }
-
-  return context.inputs[inputIndex];
+  return context.inputs[idx];
 }
 
-/**
- * Evaluate token access ($1[0], $2[5])
- * Returns the token's value for direct use in arithmetic/comparisons
- * 
- * If token doesn't exist, returns a special sentinel value that makes
- * any comparison return false, allowing the condition to fail gracefully
- * instead of throwing an error.
- */
-function evaluateTokenAccess(node: TokenAccess, context: EvaluationContext): any {
-  const place = evaluatePlaceReference(node.place, context);
-
+function evaluateTokenAccess(node: TokenAccess, context: EvaluationContext): unknown {
+  const place = getInputPlace(node.place, context);
   if (node.index < 0 || node.index >= place.tokens.length) {
     console.warn(
-      `[ConditionEvaluator] Warning: Trying to access inexistent token [${node.index}] in place "${place.name}" (has ${place.count} token${place.count === 1 ? '' : 's'}). Condition will return false.`
+      `[ConditionEvaluator] Trying to access non-existent token [${node.index}] in place "${place.name}" (has ${place.count} token${place.count === 1 ? '' : 's'}). Expression branch will return false.`
     );
-    // Return a sentinel object that will make comparisons return false
-    return { __nonExistentToken: true };
+    return NON_EXISTENT_TOKEN;
   }
-
-  const token = place.tokens[node.index];
-  // Return the token's value directly for arithmetic/comparisons
-  // For Car tokens, this returns the car object {model, color, ...}
-  // For primitive tokens (float, int, string, bool), this returns the primitive value
-  return token.value;
+  return place.tokens[node.index].value;
 }
 
-/**
- * Evaluate property access ($1.count, $1[0].model, etc.)
- */
-function evaluatePropertyAccess(
-  node: PropertyAccess,
-  context: EvaluationContext
-): any {
-  const object = evaluate(node.object, context);
+// ---------------------------------------------------------------------------
+// Property access
+// ---------------------------------------------------------------------------
 
-  // Place-level properties
+function evaluatePropertyAccess(node: PropertyAccess, context: EvaluationContext): unknown {
+  // Place-level shortcuts: $1.count, $1.full, $1.capacity, $1.name
   if (node.object.type === 'PlaceReference') {
-    return evaluatePlaceProperty(object, node.property);
+    const place = getInputPlace(node.object, context);
+    return evaluatePlaceProperty(place, node.property);
   }
 
-  // Token-level properties
-  if (node.object.type === 'TokenAccess') {
-    return evaluateTokenProperty(object, node.property, context);
-  }
-
-  throw new Error(`Invalid property access on ${(node.object as ASTNode).type}`);
-}
-
-/**
- * Evaluate place properties (.count, .full)
- */
-function evaluatePlaceProperty(
-  place: any,
-  property: string
-): any {
-  switch (property) {
-    case 'count':
-      return place.count;
-
-    case 'full':
-      // Check if place is at capacity
-      if (place.capacity === undefined) {
-        return false; // No capacity means never full
-      }
-      return place.count >= place.capacity;
-
-    default:
-      throw new Error(`Unknown place property: ${property}`);
-  }
-}
-
-/**
- * Evaluate token properties (.model, .isBus, .isForMe, etc. for Car tokens)
- *
- * Returns false if the token value is a sentinel (non-existent token).
- */
-function evaluateTokenProperty(tokenValue: any, property: string, context: EvaluationContext): any {
-  // Check for sentinel value (non-existent token)
-  if (typeof tokenValue === 'object' && tokenValue !== null && tokenValue.__nonExistentToken) {
-    console.warn(
-      `[ConditionEvaluator] Warning: Trying to access property "${property}" on inexistent token. Condition will return false.`
-    );
+  const obj = evaluate(node.object, context);
+  if (isNonExistent(obj)) {
+    console.warn(`[ConditionEvaluator] Trying to read .${node.property} on a non-existent token. Returning false.`);
     return false;
   }
-
-  // tokenValue is now the unwrapped value from the token
-  // For Car tokens: {model, color, isBus, ...}
-  // For primitive tokens: the primitive value (number, string, boolean)
-
-  // Detect Car objects by checking if they have Car-specific properties
-  const isCarObject =
-    typeof tokenValue === 'object' &&
-    tokenValue !== null &&
-    'model' in tokenValue &&
-    'targets' in tokenValue;
-
-  if (isCarObject) {
-    // Car token properties
-    switch (property) {
-      case 'model':
-        return tokenValue.model;
-      case 'number':
-        return tokenValue.number;
-      case 'color':
-        return tokenValue.color;
-      case 'isBus':
-        return tokenValue.isBus;
-      case 'isTaxi':
-        return tokenValue.isTaxi;
-      case 'isPriority':
-        return tokenValue.isPriority;
-      case 'targets':
-        return tokenValue.targets;
-      case 'isForMe':
-        // Check if this car's first target matches any of the transition's tags
-        const transition = context.transition;
-
-        // Untagged transitions: any car can pass
-        if (!transition.tags || transition.tags.length === 0) {
-          return true;
-        }
-
-        // Check if car's first target matches any transition tag
-        if (tokenValue.targets && tokenValue.targets.length > 0) {
-          const firstTarget = tokenValue.targets[0];
-          return transition.tags.includes(firstTarget);
-        }
-
-        // No targets means car doesn't match
-        return false;
-      default:
-        throw new Error(`Unknown Car property: ${property}`);
-    }
+  if (obj === null || obj === undefined) {
+    throw new Error(`Cannot read property '${node.property}' on ${obj}`);
   }
-
-  // For primitive tokens, property access doesn't make sense
-  throw new Error(
-    `Property ${property} not available on primitive token (use direct comparison instead)`
-  );
+  // Plain JS property access. Composite tokens are normal objects so
+  // .model, .isBus, .pos.x all flow through here naturally.
+  return (obj as Record<string, unknown>)[node.property];
 }
 
+function evaluatePlaceProperty(place: EvaluationContext['inputs'][number], property: string): unknown {
+  switch (property) {
+    case 'count': return place.count;
+    case 'name': return place.name;
+    case 'type': return place.type;
+    case 'capacity': return place.capacity;
+    case 'full':
+      if (place.capacity === undefined) return false;
+      return place.count >= place.capacity;
+    case 'empty': return place.count === 0;
+    default:
+      throw new Error(`Unknown place property: '${property}'. Did you mean to call a method or access a token (like $1[0].${property})?`);
+  }
+}
 
-/**
- * Evaluate binary operations (+, -, *, /, %, >, <, ==, !=, &&, ||)
- * 
- * Handles sentinel values for non-existent tokens by making any operation
- * with them return false (for comparisons) or treating them as falsy.
- */
-function evaluateBinaryOperation(
-  node: BinaryOperation,
-  context: EvaluationContext
-): any {
+// ---------------------------------------------------------------------------
+// Method and function dispatch
+// ---------------------------------------------------------------------------
+
+function evaluateMethodCall(node: MethodCall, context: EvaluationContext): unknown {
+  const args = node.args.map((a) => evaluate(a, context));
+
+  // Token method call: $1[0].method(args) → look up via TypeRegistry first.
+  if (node.object.type === 'TokenAccess') {
+    const tokenAccess = node.object;
+    const place = getInputPlace(tokenAccess.place, context);
+    if (tokenAccess.index < 0 || tokenAccess.index >= place.tokens.length) {
+      console.warn(`[ConditionEvaluator] Method '${node.method}' called on non-existent token. Returning false.`);
+      return false;
+    }
+    const token = place.tokens[tokenAccess.index];
+    const typeDef = getType(token.type);
+    const registryMethod = typeDef?.methods?.[node.method];
+    if (registryMethod) {
+      return registryMethod(token.value, ...args);
+    }
+    // Fall back to a plain JS method on the value (e.g. arr.includes).
+    const val = token.value;
+    if (val && typeof (val as Record<string, unknown>)[node.method] === 'function') {
+      return (val as Record<string, (...a: unknown[]) => unknown>)[node.method](...args);
+    }
+    throw new Error(`Unknown method '${node.method}' on token of type '${token.type}'`);
+  }
+
+  // Anything else (including chained: $1[0].pos.distance(...)) — try a
+  // plain-JS method on the evaluated object. This gives us free interop with
+  // built-in methods like Array.includes, String.startsWith, etc.
+  const obj = evaluate(node.object, context);
+  if (isNonExistent(obj)) {
+    console.warn(`[ConditionEvaluator] Method '${node.method}' called on non-existent value. Returning false.`);
+    return false;
+  }
+  if (obj === null || obj === undefined) {
+    throw new Error(`Cannot call method '${node.method}' on ${obj}`);
+  }
+  const fn = (obj as Record<string, unknown>)[node.method];
+  if (typeof fn === 'function') {
+    return (fn as (...a: unknown[]) => unknown).apply(obj, args);
+  }
+  throw new Error(`No method '${node.method}' on value of type ${typeof obj}`);
+}
+
+function evaluateFunctionCall(node: FunctionCall, context: EvaluationContext): unknown {
+  const fn = getFunction(node.name);
+  if (!fn) {
+    throw new Error(`Unknown function '${node.name}'. Register it via src/mods/stdlib/.`);
+  }
+  const args = node.args.map((a) => evaluate(a, context));
+  if (args.some((a) => isNonExistent(a))) {
+    console.warn(`[ConditionEvaluator] Function '${node.name}' called with a non-existent token argument. Returning false.`);
+    return false;
+  }
+  return fn(...args);
+}
+
+// ---------------------------------------------------------------------------
+// Operators
+// ---------------------------------------------------------------------------
+
+function evaluateBinaryOperation(node: BinaryOperation, context: EvaluationContext): unknown {
   const left = evaluate(node.left, context);
   const right = evaluate(node.right, context);
-
-  // Check for sentinel values (non-existent tokens)
-  const isLeftSentinel = typeof left === 'object' && left !== null && left.__nonExistentToken;
-  const isRightSentinel = typeof right === 'object' && right !== null && right.__nonExistentToken;
+  const leftMissing = isNonExistent(left);
+  const rightMissing = isNonExistent(right);
 
   switch (node.operator) {
-    // Arithmetic - return false if either operand is sentinel
     case '+':
+      if (leftMissing || rightMissing) return false;
+      // String concatenation when either side is a string
+      if (typeof left === 'string' || typeof right === 'string') {
+        return String(left) + String(right);
+      }
+      return (left as number) + (right as number);
     case '-':
+      if (leftMissing || rightMissing) return false;
+      return (left as number) - (right as number);
     case '*':
+      if (leftMissing || rightMissing) return false;
+      return (left as number) * (right as number);
     case '/':
+      if (leftMissing || rightMissing) return false;
+      if (right === 0) throw new Error('Division by zero');
+      return (left as number) / (right as number);
     case '%':
-      if (isLeftSentinel || isRightSentinel) {
-        return false;
-      }
-      if (node.operator === '/') {
-        if (right === 0) {
-          throw new Error('Division by zero');
-        }
-        return left / right;
-      }
-      if (node.operator === '%') {
-        if (right === 0) {
-          throw new Error('Modulo by zero');
-        }
-        return left % right;
-      }
-      if (node.operator === '+') return left + right;
-      if (node.operator === '-') return left - right;
-      if (node.operator === '*') return left * right;
-      break;
+      if (leftMissing || rightMissing) return false;
+      if (right === 0) throw new Error('Modulo by zero');
+      return (left as number) % (right as number);
 
-    // Comparison - return false if either operand is sentinel
     case '>':
     case '<':
     case '>=':
     case '<=':
-    case '==':
-    case '!=':
-      if (isLeftSentinel || isRightSentinel) {
-        // For != operator with sentinels, return true (they don't match anything)
-        // For all other comparisons, return false
-        return node.operator === '!=';
-      }
-      if (node.operator === '>') return left > right;
-      if (node.operator === '<') return left < right;
-      if (node.operator === '>=') return left >= right;
-      if (node.operator === '<=') return left <= right;
-      if (node.operator === '==') return left === right;
-      if (node.operator === '!=') return left !== right;
+      if (leftMissing || rightMissing) return false;
+      if (node.operator === '>') return (left as number) > (right as number);
+      if (node.operator === '<') return (left as number) < (right as number);
+      if (node.operator === '>=') return (left as number) >= (right as number);
+      if (node.operator === '<=') return (left as number) <= (right as number);
       break;
+    case '==':
+      if (leftMissing || rightMissing) return false;
+      return left === right;
+    case '!=':
+      if (leftMissing || rightMissing) return true;
+      return left !== right;
 
-    // Logical
-    case '&&':
-      // If either is sentinel, treat as false
-      const leftBool = isLeftSentinel ? false : left;
-      const rightBool = isRightSentinel ? false : right;
-      return leftBool && rightBool;
-    case '||':
-      // If either is sentinel, treat as false
-      const leftBool2 = isLeftSentinel ? false : left;
-      const rightBool2 = isRightSentinel ? false : right;
-      return leftBool2 || rightBool2;
-
+    case '&&': {
+      const l = leftMissing ? false : Boolean(left);
+      const r = rightMissing ? false : Boolean(right);
+      return l && r;
+    }
+    case '||': {
+      const l = leftMissing ? false : Boolean(left);
+      const r = rightMissing ? false : Boolean(right);
+      return l || r;
+    }
     default:
       throw new Error(`Unknown binary operator: ${node.operator}`);
   }
 }
 
-/**
- * Evaluate unary operations (!)
- */
-function evaluateUnaryOperation(
-  node: UnaryOperation,
-  context: EvaluationContext
-): any {
+function evaluateUnaryOperation(node: UnaryOperation, context: EvaluationContext): unknown {
   const operand = evaluate(node.operand, context);
-
+  if (isNonExistent(operand)) {
+    return node.operator === '!' ? true : false;
+  }
   switch (node.operator) {
-    case '!':
-      return !operand;
-
+    case '!': return !operand;
+    case '-':
+      if (typeof operand !== 'number') {
+        throw new Error(`Unary '-' requires a number, got ${typeof operand}`);
+      }
+      return -operand;
     default:
-      throw new Error(`Unknown unary operator: ${node.operator}`);
+      throw new Error(`Unknown unary operator: ${(node as UnaryOperation).operator}`);
   }
 }

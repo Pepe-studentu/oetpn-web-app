@@ -1,29 +1,33 @@
 import type { Node, Edge } from 'reactflow';
 
-// Car token structure
-export interface CarToken {
-  model: string;
-  color: string;
-  targets: string[];
-  isBus: boolean;
-  isTaxi: boolean;
-  isPriority: boolean;
+/**
+ * Token: a value of some registered type. The string `type` is a type id from
+ * the TypeRegistry (see src/mods/types/). `value` is whatever shape the
+ * registered type defines — a primitive for built-in types, an object for
+ * composite types like 'car'.
+ *
+ * Schema enforcement is the responsibility of the type's mod, not the core.
+ */
+export interface Token {
+  type: string;
+  value: any;
 }
 
-// Discriminated union for tokens
-export type Token =
-  | { type: 'integer'; value: number }
-  | { type: 'float'; value: number }
-  | { type: 'string'; value: string }
-  | { type: 'boolean'; value: boolean }
-  | { type: 'car'; value: CarToken }
-  | { type: 'fuzzy'; value: any };
+/**
+ * Randomizer configuration: also free-form. Each type's mod owns the shape;
+ * the `type` field must match the place's type id.
+ */
+export interface RandomizerConfig {
+  type: string;
+  [key: string]: any;
+}
 
 // Place type definition
 export interface PlaceData {
   id: string;
   name: string;
-  type: 'integer' | 'float' | 'string' | 'boolean' | 'car' | 'fuzzy';
+  /** A registered type id (e.g. 'integer', 'car'). See src/mods/types/. */
+  type: string;
   tokens: Token[];
   initialTokens: Token[];
   capacity?: number;
@@ -32,53 +36,6 @@ export interface PlaceData {
   isRandom: boolean; // If true, tokens are randomized on arrival
   randomizerConfig: RandomizerConfig | null; // Configuration for randomization
 }
-
-// Randomizer configuration types (discriminated union by place type)
-export interface IntegerRandomizerConfig {
-  type: 'integer';
-  min: number;
-  max: number;
-}
-
-export interface FloatRandomizerConfig {
-  type: 'float';
-  min: number;
-  max: number;
-}
-
-export interface BooleanRandomizerConfig {
-  type: 'boolean';
-  trueProbability: number; // 0-1
-}
-
-export interface CarRandomizerConfig {
-  type: 'car';
-  targetPool: string[]; // Pool of possible targets. Duplicate tags increase their selection frequency
-  targetCount: number; // Number of targets to pick (with replacement)
-  taxiProbability: number; // 0-1
-  busProbability: number; // 0-1
-  emergencyProbability: number; // 0-1 (for priority/ambulance)
-  // Regular car probability is calculated: max(0, 1 - sum)
-}
-
-export interface StringRandomizerConfig {
-  type: 'string';
-  pool: string[]; // Pool of possible strings. Duplicate strings increase their selection frequency
-}
-
-export interface FuzzyRandomizerConfig {
-  type: 'fuzzy';
-  // TBD - placeholder for future implementation
-}
-
-// Discriminated union of all randomizer config types
-export type RandomizerConfig =
-  | IntegerRandomizerConfig
-  | FloatRandomizerConfig
-  | BooleanRandomizerConfig
-  | CarRandomizerConfig
-  | StringRandomizerConfig
-  | FuzzyRandomizerConfig;
 
 // Transition type definition
 export interface TransitionData {

@@ -400,7 +400,7 @@ describe('Condition Parser', () => {
     });
 
     it('should throw on invalid place reference', () => {
-      expect(() => parseCondition('$')).toThrow(/expected digit after \$/);
+      expect(() => parseCondition('$')).toThrow(/expected digit/);
     });
 
     it('should throw on unterminated string', () => {
@@ -420,7 +420,7 @@ describe('Condition Parser', () => {
     });
 
     it('should throw on missing property after dot', () => {
-      expect(() => parseCondition('$1.')).toThrow(/Expected property name/);
+      expect(() => parseCondition('$1.')).toThrow(/Expected property or method name/);
     });
 
     it('should throw on empty expression', () => {

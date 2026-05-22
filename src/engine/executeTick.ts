@@ -761,21 +761,15 @@ function formatActivationSummary(
       return `ConsumeInput(${formatInputRefLabel(activation.input, inputs, inputNames)})`;
     case 'SendOverNetwork':
       return `SendOverNetwork(${formatInputRefLabel(activation.input, inputs, inputNames)}) to ${activation.targetNet}/${activation.targetPlace}`;
-    case 'Add':
-    case 'Sub':
-    case 'Multiply': {
-      const refs = activation.inputs.map(ref => formatInputRefLabel(ref, inputs, inputNames)).join(', ');
-      return `${activation.type}(${refs})`;
-    }
-    case 'SetCarTargets': {
-      const carRef = formatInputRefLabel(activation.carInput, inputs, inputNames);
-      const stringRef = formatInputRefLabel(activation.stringInput, inputs, inputNames);
-      return `SetCarTargets(${carRef}, ${stringRef})`;
+    case 'Expression': {
+      const expr = activation.expression.trim();
+      const truncated = expr.length > 60 ? expr.slice(0, 57) + '...' : expr;
+      return `Expression(${truncated})`;
     }
     case 'Clear':
       return 'Clear';
     default:
-      return activation.type;
+      return (activation as { type: string }).type;
   }
 }
 

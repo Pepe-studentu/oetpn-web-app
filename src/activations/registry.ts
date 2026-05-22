@@ -2,31 +2,47 @@
  * Activation Registry
  *
  * Central registry of all activation types with their metadata and executors.
- * This is the single source of truth for activation definitions.
  */
 
-import type { ActivationRegistry, MoveActivation, CopyActivation, ConsumeInputActivation, ArithmeticActivation, ClearActivation, SendOverNetworkActivation, SetCarTargetsActivation, ValidationError, TokenConsumptionInfo } from './types';
+import type {
+  ActivationRegistry,
+  MoveActivation,
+  CopyActivation,
+  ConsumeInputActivation,
+  ClearActivation,
+  SendOverNetworkActivation,
+  ExpressionActivation,
+  ValidationError,
+  TokenConsumptionInfo,
+} from './types';
 import {
   executeMove,
   executeCopy,
   executeConsumeInput,
-  executeAdd,
-  executeSub,
-  executeMultiply,
   executeClear,
   executeSendOverNetwork,
-  executeSetCarTargets,
+  executeExpression,
 } from './executors';
 import { resolveTokenIndices, getInputPlaceName, formatOutputs } from './utils';
+import { parseProgram } from '../utils/conditionParser';
+import { collectTokenReferences } from '../utils/programAnalysis';
+import type { Program } from '../models/guards';
 
-/**
- * The activation registry
- *
- * To add a new activation:
- * 1. Add its type to types.ts (interface + union)
- * 2. Create executor function in executors/
- * 3. Add entry here
- */
+/** Parse an Expression activation lazily, caching the AST on the object. */
+function ensureExpressionAst(activation: ExpressionActivation): Program | null {
+  if (activation.ast) return activation.ast;
+  if (!activation.expression || activation.expression.trim() === '') return null;
+  try {
+    activation.ast = parseProgram(activation.expression);
+    activation.parseError = undefined;
+    return activation.ast;
+  } catch (err) {
+    activation.parseError = (err as Error).message;
+    activation.ast = null;
+    return null;
+  }
+}
+
 export const activationRegistry: ActivationRegistry = {
   Move: {
     label: 'Move',
@@ -39,7 +55,6 @@ export const activationRegistry: ActivationRegistry = {
     ],
     execute: executeMove,
     infoMessage: 'Moves tokens from input to selected outputs (or all outputs if none specified)',
-
     formatDisplay: (activation, inputPlaces, outputPlaces) => {
       const move = activation as MoveActivation;
       const placeName = getInputPlaceName(move.input.number, inputPlaces);
@@ -47,41 +62,27 @@ export const activationRegistry: ActivationRegistry = {
       const outputTarget = formatOutputs(move.outputs, outputPlaces);
       return `Move(${placeName}${idx}) → ${outputTarget}`;
     },
-
-    validate: (activation, inputCount, _outputCount, _inputPlaces) => {
+    validate: (activation, inputCount) => {
       const errors: ValidationError[] = [];
       const move = activation as MoveActivation;
-
       if (!move.input || typeof move.input.number !== 'number') {
         errors.push({ message: 'Move: Invalid input reference' });
         return errors;
       }
-
       if (move.input.number < 1 || move.input.number > inputCount) {
-        errors.push({
-          message: `Move: Input${move.input.number} invalid (has ${inputCount} input(s))`,
-        });
+        errors.push({ message: `Move: Input${move.input.number} invalid (has ${inputCount} input(s))` });
       }
-
       return errors;
     },
-
-    getConsumedInputNumbers: (activation) => {
-      const move = activation as MoveActivation;
-      return [move.input.number];
-    },
-
+    getConsumedInputNumbers: (activation) => [(activation as MoveActivation).input.number],
     getConsumedTokens: (activation, inputs) => {
       const move = activation as MoveActivation;
       const inputIndex = move.input.number - 1;
-
       if (inputIndex < 0 || inputIndex >= inputs.length) return [];
-
       const place = inputs[inputIndex];
       const indices = resolveTokenIndices(move.input, place, move.count);
       return [{ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false }];
     },
-
     constructActivation: (id, formData) => ({
       id,
       type: 'Move',
@@ -100,8 +101,7 @@ export const activationRegistry: ActivationRegistry = {
       { name: 'outputs', type: 'outputList' },
     ],
     execute: executeCopy,
-    infoMessage: 'Copies tokens to outputs without consuming from input',
-
+    infoMessage: 'Copies tokens to selected outputs (or all outputs if none specified). Input is NOT consumed.',
     formatDisplay: (activation, inputPlaces, outputPlaces) => {
       const copy = activation as CopyActivation;
       const placeName = getInputPlaceName(copy.input.number, inputPlaces);
@@ -109,33 +109,20 @@ export const activationRegistry: ActivationRegistry = {
       const outputTarget = formatOutputs(copy.outputs, outputPlaces);
       return `Copy(${placeName}${idx}) → ${outputTarget}`;
     },
-
-    validate: (activation, inputCount, _outputCount, _inputPlaces) => {
+    validate: (activation, inputCount) => {
       const errors: ValidationError[] = [];
       const copy = activation as CopyActivation;
-
       if (!copy.input || typeof copy.input.number !== 'number') {
         errors.push({ message: 'Copy: Invalid input reference' });
         return errors;
       }
-
       if (copy.input.number < 1 || copy.input.number > inputCount) {
-        errors.push({
-          message: `Copy: Input${copy.input.number} invalid (has ${inputCount} input(s))`,
-        });
+        errors.push({ message: `Copy: Input${copy.input.number} invalid (has ${inputCount} input(s))` });
       }
-
       return errors;
     },
-
-    getConsumedInputNumbers: (_activation) => {
-      return []; // Copy does not consume
-    },
-
-    getConsumedTokens: (_activation, _inputs) => {
-      return []; // Copy does not consume
-    },
-
+    getConsumedInputNumbers: () => [],
+    getConsumedTokens: () => [],
     constructActivation: (id, formData) => ({
       id,
       type: 'Copy',
@@ -148,53 +135,36 @@ export const activationRegistry: ActivationRegistry = {
     label: 'ConsumeInput',
     category: 'transfer',
     consumesInput: true,
-    fields: [
-      { name: 'input', type: 'inputRef', required: true, showTokenIndex: true },
-    ],
+    fields: [{ name: 'input', type: 'inputRef', required: true, showTokenIndex: true }],
     execute: executeConsumeInput,
-    infoMessage: 'Consumes tokens from input without producing output',
-
-    formatDisplay: (activation, inputPlaces, _outputPlaces) => {
-      const consume = activation as ConsumeInputActivation;
-      const placeName = getInputPlaceName(consume.input.number, inputPlaces);
-      const idx = consume.input.tokenIndex !== undefined ? `[${consume.input.tokenIndex}]` : '[all]';
-      return `ConsumeInput(${placeName}${idx}) → (no output)`;
+    infoMessage: 'Removes tokens from input without producing output',
+    formatDisplay: (activation, inputPlaces) => {
+      const ci = activation as ConsumeInputActivation;
+      const placeName = getInputPlaceName(ci.input.number, inputPlaces);
+      const idx = ci.input.tokenIndex !== undefined ? `[${ci.input.tokenIndex}]` : '';
+      return `ConsumeInput(${placeName}${idx})`;
     },
-
-    validate: (activation, inputCount, _outputCount, _inputPlaces) => {
+    validate: (activation, inputCount) => {
       const errors: ValidationError[] = [];
-      const consume = activation as ConsumeInputActivation;
-
-      if (!consume.input || typeof consume.input.number !== 'number') {
+      const ci = activation as ConsumeInputActivation;
+      if (!ci.input || typeof ci.input.number !== 'number') {
         errors.push({ message: 'ConsumeInput: Invalid input reference' });
         return errors;
       }
-
-      if (consume.input.number < 1 || consume.input.number > inputCount) {
-        errors.push({
-          message: `ConsumeInput: Input${consume.input.number} invalid (has ${inputCount} input(s))`,
-        });
+      if (ci.input.number < 1 || ci.input.number > inputCount) {
+        errors.push({ message: `ConsumeInput: Input${ci.input.number} invalid (has ${inputCount} input(s))` });
       }
-
       return errors;
     },
-
-    getConsumedInputNumbers: (activation) => {
-      const consume = activation as ConsumeInputActivation;
-      return [consume.input.number];
-    },
-
+    getConsumedInputNumbers: (activation) => [(activation as ConsumeInputActivation).input.number],
     getConsumedTokens: (activation, inputs) => {
-      const consume = activation as ConsumeInputActivation;
-      const inputIndex = consume.input.number - 1;
-
+      const ci = activation as ConsumeInputActivation;
+      const inputIndex = ci.input.number - 1;
       if (inputIndex < 0 || inputIndex >= inputs.length) return [];
-
       const place = inputs[inputIndex];
-      const indices = resolveTokenIndices(consume.input, place);
+      const indices = resolveTokenIndices(ci.input, place);
       return [{ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false }];
     },
-
     constructActivation: (id, formData) => ({
       id,
       type: 'ConsumeInput',
@@ -208,265 +178,92 @@ export const activationRegistry: ActivationRegistry = {
     consumesInput: false,
     fields: [],
     execute: executeClear,
-    infoMessage: 'Clears all tokens from all output places',
-
-    formatDisplay: (_activation, _inputPlaces, _outputPlaces) => {
-      return 'Clear() → All outputs';
-    },
-
-    validate: (_activation, _inputCount, _outputCount, _inputPlaces) => {
-      return []; // No validation needed
-    },
-
-    getConsumedInputNumbers: (_activation) => {
-      return []; // Clear does not consume
-    },
-
-    getConsumedTokens: (_activation, _inputs) => {
-      return []; // Clear does not consume
-    },
-
-    constructActivation: (id, _formData) => ({
-      id,
-      type: 'Clear',
-    } as ClearActivation),
+    infoMessage: 'Removes all tokens from all output places',
+    formatDisplay: () => 'Clear()',
+    validate: () => [],
+    getConsumedInputNumbers: () => [],
+    getConsumedTokens: () => [],
+    constructActivation: (id) => ({ id, type: 'Clear' } as ClearActivation),
   },
 
-  Add: {
-    label: 'Add',
-    category: 'arithmetic',
+  Expression: {
+    label: 'Expression',
+    category: 'expression',
     consumesInput: true,
-    requiresNumericInputs: true,
     fields: [
-      { name: 'inputs', type: 'inputRefList', minCount: 1 },
-      { name: 'outputs', type: 'outputList' },
+      { name: 'expression', type: 'expression', label: 'Expression', required: true },
     ],
-    execute: executeAdd,
-    infoMessage: 'Adds numeric values and outputs to selected outputs (or first output if none specified)',
-
-    formatDisplay: (activation, inputPlaces, outputPlaces) => {
-      const arith = activation as ArithmeticActivation;
-      const inputs = arith.inputs
-        .map((inp) => {
-          const placeName = getInputPlaceName(inp.number, inputPlaces);
-          const idx = inp.tokenIndex !== undefined ? `[${inp.tokenIndex}]` : '[all]';
-          return `${placeName}${idx}`;
-        })
-        .join(', ');
-      const outputTarget = formatOutputs(arith.outputs, outputPlaces);
-      return `Add(${inputs}) → ${outputTarget}`;
+    execute: executeExpression,
+    infoMessage: 'Evaluates a DSL expression. Every $N[i] referenced in the body is consumed automatically.',
+    formatDisplay: (activation) => {
+      const e = activation as ExpressionActivation;
+      const expr = e.expression?.trim() ?? '';
+      const truncated = expr.length > 60 ? expr.slice(0, 57) + '...' : expr;
+      return `Expression: ${truncated || '(empty)'}`;
     },
-
-    validate: (activation, inputCount, outputCount, _inputPlaces) => {
+    validate: (activation, inputCount, outputCount) => {
       const errors: ValidationError[] = [];
-      const arith = activation as ArithmeticActivation;
-
-      if (!arith.inputs || arith.inputs.length < 1) {
-        errors.push({ message: `Add: requires at least 1 input (has ${arith.inputs?.length ?? 0})` });
-        return errors;
+      const e = activation as ExpressionActivation;
+      if (!e.expression || e.expression.trim() === '') {
+        errors.push({ message: 'Expression: expression body cannot be empty' });
       }
-
-      for (let i = 0; i < arith.inputs.length; i++) {
-        const inputRef = arith.inputs[i];
-        if (inputRef.number < 1 || inputRef.number > inputCount) {
-          errors.push({
-            message: `Add: Input${inputRef.number} invalid at position ${i + 1} (has ${inputCount} input(s))`,
-          });
+      // Parse eagerly so we can surface parse errors during validation and
+      // also catch out-of-range $N[i] references.
+      const ast = ensureExpressionAst(e);
+      if (e.parseError) {
+        errors.push({ message: `Expression parse error: ${e.parseError}` });
+      } else if (ast) {
+        const refs = collectTokenReferences(ast);
+        for (const r of refs) {
+          if (r.inputNumber < 1 || r.inputNumber > inputCount) {
+            errors.push({ message: `Expression: $${r.inputNumber}[${r.tokenIndex}] references Input${r.inputNumber}, but the transition has ${inputCount} input(s).` });
+          }
         }
       }
-
       if (outputCount === 0) {
-        errors.push({ message: `Add: requires at least one output (has ${outputCount} outputs)` });
+        errors.push({ message: 'Expression: requires at least one output' });
       }
-
       return errors;
     },
-
     getConsumedInputNumbers: (activation) => {
-      const arith = activation as ArithmeticActivation;
-      return arith.inputs.map((inp) => inp.number);
+      const e = activation as ExpressionActivation;
+      const ast = ensureExpressionAst(e);
+      if (!ast) return [];
+      const nums = new Set<number>();
+      collectTokenReferences(ast).forEach((r) => nums.add(r.inputNumber));
+      return [...nums];
     },
-
     getConsumedTokens: (activation, inputs) => {
-      const arith = activation as ArithmeticActivation;
-      const result: TokenConsumptionInfo[] = [];
-
-      for (const inputRef of arith.inputs || []) {
-        const inputIndex = inputRef.number - 1;
-        if (inputIndex >= 0 && inputIndex < inputs.length) {
-          const place = inputs[inputIndex];
-          const indices = resolveTokenIndices(inputRef, place);
-          result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-        }
+      const e = activation as ExpressionActivation;
+      const ast = ensureExpressionAst(e);
+      if (!ast) return [];
+      // Group references by input number, then build TokenConsumptionInfo
+      // entries with the per-place token-index lists.
+      const byInput = new Map<number, Set<number>>();
+      for (const r of collectTokenReferences(ast)) {
+        const idx = r.inputNumber - 1;
+        if (idx < 0 || idx >= inputs.length) continue;
+        const set = byInput.get(idx) ?? new Set<number>();
+        set.add(r.tokenIndex);
+        byInput.set(idx, set);
       }
-
+      const result: TokenConsumptionInfo[] = [];
+      for (const [idx, set] of byInput) {
+        const place = inputs[idx];
+        // Drop indices that are out of range — those will produce a runtime
+        // warning from the evaluator and behave like a non-existent token.
+        const valid = [...set].filter((i) => i >= 0 && i < place.tokens.length).sort((a, b) => a - b);
+        if (valid.length === 0) continue;
+        result.push({ placeId: place.id, tokenIndices: valid, isConstant: place.isConstant ?? false });
+      }
       return result;
     },
-
     constructActivation: (id, formData) => ({
       id,
-      type: 'Add',
-      inputs: formData.inputs,
-      outputs: formData.outputs,
-    } as ArithmeticActivation),
-  },
-
-  Sub: {
-    label: 'Sub',
-    category: 'arithmetic',
-    consumesInput: true,
-    requiresNumericInputs: true,
-    fields: [
-      { name: 'inputs', type: 'inputRefList', minCount: 1 },
-      { name: 'outputs', type: 'outputList' },
-    ],
-    execute: executeSub,
-    infoMessage: 'Subtracts values (first - rest) and outputs to selected outputs (or first output if none specified)',
-
-    formatDisplay: (activation, inputPlaces, outputPlaces) => {
-      const arith = activation as ArithmeticActivation;
-      const inputs = arith.inputs
-        .map((inp) => {
-          const placeName = getInputPlaceName(inp.number, inputPlaces);
-          const idx = inp.tokenIndex !== undefined ? `[${inp.tokenIndex}]` : '[all]';
-          return `${placeName}${idx}`;
-        })
-        .join(', ');
-      const outputTarget = formatOutputs(arith.outputs, outputPlaces);
-      return `Sub(${inputs}) → ${outputTarget}`;
-    },
-
-    validate: (activation, inputCount, outputCount, _inputPlaces) => {
-      const errors: ValidationError[] = [];
-      const arith = activation as ArithmeticActivation;
-
-      if (!arith.inputs || arith.inputs.length < 1) {
-        errors.push({ message: `Sub: requires at least 1 input (has ${arith.inputs?.length ?? 0})` });
-        return errors;
-      }
-
-      for (let i = 0; i < arith.inputs.length; i++) {
-        const inputRef = arith.inputs[i];
-        if (inputRef.number < 1 || inputRef.number > inputCount) {
-          errors.push({
-            message: `Sub: Input${inputRef.number} invalid at position ${i + 1} (has ${inputCount} input(s))`,
-          });
-        }
-      }
-
-      if (outputCount === 0) {
-        errors.push({ message: `Sub: requires at least one output (has ${outputCount} outputs)` });
-      }
-
-      return errors;
-    },
-
-    getConsumedInputNumbers: (activation) => {
-      const arith = activation as ArithmeticActivation;
-      return arith.inputs.map((inp) => inp.number);
-    },
-
-    getConsumedTokens: (activation, inputs) => {
-      const arith = activation as ArithmeticActivation;
-      const result: TokenConsumptionInfo[] = [];
-
-      for (const inputRef of arith.inputs || []) {
-        const inputIndex = inputRef.number - 1;
-        if (inputIndex >= 0 && inputIndex < inputs.length) {
-          const place = inputs[inputIndex];
-          const indices = resolveTokenIndices(inputRef, place);
-          result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-        }
-      }
-
-      return result;
-    },
-
-    constructActivation: (id, formData) => ({
-      id,
-      type: 'Sub',
-      inputs: formData.inputs,
-      outputs: formData.outputs,
-    } as ArithmeticActivation),
-  },
-
-  Multiply: {
-    label: 'Multiply',
-    category: 'arithmetic',
-    consumesInput: true,
-    requiresNumericInputs: true,
-    fields: [
-      { name: 'inputs', type: 'inputRefList', minCount: 1 },
-      { name: 'outputs', type: 'outputList' },
-    ],
-    execute: executeMultiply,
-    infoMessage: 'Multiplies numeric values and outputs to selected outputs (or first output if none specified)',
-
-    formatDisplay: (activation, inputPlaces, outputPlaces) => {
-      const arith = activation as ArithmeticActivation;
-      const inputs = arith.inputs
-        .map((inp) => {
-          const placeName = getInputPlaceName(inp.number, inputPlaces);
-          const idx = inp.tokenIndex !== undefined ? `[${inp.tokenIndex}]` : '[all]';
-          return `${placeName}${idx}`;
-        })
-        .join(', ');
-      const outputTarget = formatOutputs(arith.outputs, outputPlaces);
-      return `Multiply(${inputs}) → ${outputTarget}`;
-    },
-
-    validate: (activation, inputCount, outputCount, _inputPlaces) => {
-      const errors: ValidationError[] = [];
-      const arith = activation as ArithmeticActivation;
-
-      if (!arith.inputs || arith.inputs.length < 1) {
-        errors.push({ message: `Multiply: requires at least 1 input (has ${arith.inputs?.length ?? 0})` });
-        return errors;
-      }
-
-      for (let i = 0; i < arith.inputs.length; i++) {
-        const inputRef = arith.inputs[i];
-        if (inputRef.number < 1 || inputRef.number > inputCount) {
-          errors.push({
-            message: `Multiply: Input${inputRef.number} invalid at position ${i + 1} (has ${inputCount} input(s))`,
-          });
-        }
-      }
-
-      if (outputCount === 0) {
-        errors.push({ message: `Multiply: requires at least one output (has ${outputCount} outputs)` });
-      }
-
-      return errors;
-    },
-
-    getConsumedInputNumbers: (activation) => {
-      const arith = activation as ArithmeticActivation;
-      return arith.inputs.map((inp) => inp.number);
-    },
-
-    getConsumedTokens: (activation, inputs) => {
-      const arith = activation as ArithmeticActivation;
-      const result: TokenConsumptionInfo[] = [];
-
-      for (const inputRef of arith.inputs || []) {
-        const inputIndex = inputRef.number - 1;
-        if (inputIndex >= 0 && inputIndex < inputs.length) {
-          const place = inputs[inputIndex];
-          const indices = resolveTokenIndices(inputRef, place);
-          result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-        }
-      }
-
-      return result;
-    },
-
-    constructActivation: (id, formData) => ({
-      id,
-      type: 'Multiply',
-      inputs: formData.inputs,
-      outputs: formData.outputs,
-    } as ArithmeticActivation),
+      type: 'Expression',
+      expression: (formData.expression ?? '').trim(),
+      ast: null,
+    } as ExpressionActivation),
   },
 
   SendOverNetwork: {
@@ -480,48 +277,33 @@ export const activationRegistry: ActivationRegistry = {
     ],
     execute: executeSendOverNetwork,
     infoMessage: 'Sends tokens to another browser tab via BroadcastChannel',
-
-    formatDisplay: (activation, inputPlaces, _outputPlaces) => {
+    formatDisplay: (activation, inputPlaces) => {
       const send = activation as SendOverNetworkActivation;
       const placeName = getInputPlaceName(send.input.number, inputPlaces);
       const idx = send.input.tokenIndex !== undefined ? `[${send.input.tokenIndex}]` : '';
       return `SendOverNetwork(${placeName}${idx}) → ${send.targetNet}/${send.targetPlace}`;
     },
-
-    validate: (activation, inputCount, _outputCount, _inputPlaces) => {
+    validate: (activation, inputCount) => {
       const errors: ValidationError[] = [];
       const send = activation as SendOverNetworkActivation;
-
       if (!send.input || typeof send.input.number !== 'number') {
         errors.push({ message: 'SendOverNetwork: Invalid input reference' });
         return errors;
       }
-
       if (send.input.number < 1 || send.input.number > inputCount) {
-        errors.push({
-          message: `SendOverNetwork: Input${send.input.number} invalid (has ${inputCount} input(s))`,
-        });
+        errors.push({ message: `SendOverNetwork: Input${send.input.number} invalid (has ${inputCount} input(s))` });
       }
-
       return errors;
     },
-
-    getConsumedInputNumbers: (activation) => {
-      const send = activation as SendOverNetworkActivation;
-      return [send.input.number];
-    },
-
+    getConsumedInputNumbers: (activation) => [(activation as SendOverNetworkActivation).input.number],
     getConsumedTokens: (activation, inputs) => {
       const send = activation as SendOverNetworkActivation;
       const inputIndex = send.input.number - 1;
-
       if (inputIndex < 0 || inputIndex >= inputs.length) return [];
-
       const place = inputs[inputIndex];
       const indices = resolveTokenIndices(send.input, place);
       return [{ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false }];
     },
-
     constructActivation: (id, formData) => ({
       id,
       type: 'SendOverNetwork',
@@ -530,133 +312,22 @@ export const activationRegistry: ActivationRegistry = {
       targetPlace: formData.targetPlace,
     } as SendOverNetworkActivation),
   },
-
-  SetCarTargets: {
-    label: 'SetCarTargets',
-    category: 'special',
-    consumesInput: true,
-    fields: [
-      { name: 'carInput', type: 'inputRef', required: true, showTokenIndex: true, placeTypeFilter: 'car' },
-      { name: 'stringInput', type: 'inputRef', required: true, showTokenIndex: true, placeTypeFilter: 'string' },
-      { name: 'outputs', type: 'outputList' },
-    ],
-    execute: executeSetCarTargets,
-    infoMessage: 'Takes car token and string token (comma-separated targets), outputs car with updated targets',
-
-    formatDisplay: (activation, inputPlaces, outputPlaces) => {
-      const setCar = activation as SetCarTargetsActivation;
-      const carPlaceName = getInputPlaceName(setCar.carInput.number, inputPlaces);
-      const carIdx = setCar.carInput.tokenIndex !== undefined ? `[${setCar.carInput.tokenIndex}]` : '';
-      const stringPlaceName = getInputPlaceName(setCar.stringInput.number, inputPlaces);
-      const stringIdx = setCar.stringInput.tokenIndex !== undefined ? `[${setCar.stringInput.tokenIndex}]` : '';
-      const outputTarget = formatOutputs(setCar.outputs, outputPlaces);
-      return `SetCarTargets(${carPlaceName}${carIdx}, ${stringPlaceName}${stringIdx}) → ${outputTarget}`;
-    },
-
-    validate: (activation, inputCount, _outputCount, inputPlaces) => {
-      const errors: ValidationError[] = [];
-      const setCar = activation as SetCarTargetsActivation;
-
-      // Validate car input
-      if (!setCar.carInput || typeof setCar.carInput.number !== 'number') {
-        errors.push({ message: 'SetCarTargets: Invalid car input reference' });
-      } else if (setCar.carInput.number < 1 || setCar.carInput.number > inputCount) {
-        errors.push({
-          message: `SetCarTargets: Car Input${setCar.carInput.number} invalid (has ${inputCount} input(s))`,
-        });
-      } else {
-        // Check if it's actually a car-type place
-        const carPlace = inputPlaces.find((p) => p.number === setCar.carInput.number);
-        if (carPlace && carPlace.placeType !== 'car') {
-          errors.push({
-            message: `SetCarTargets: Input${setCar.carInput.number} must be a car-type place (is ${carPlace.placeType})`,
-          });
-        }
-      }
-
-      // Validate string input
-      if (!setCar.stringInput || typeof setCar.stringInput.number !== 'number') {
-        errors.push({ message: 'SetCarTargets: Invalid string input reference' });
-      } else if (setCar.stringInput.number < 1 || setCar.stringInput.number > inputCount) {
-        errors.push({
-          message: `SetCarTargets: String Input${setCar.stringInput.number} invalid (has ${inputCount} input(s))`,
-        });
-      } else {
-        // Check if it's actually a string-type place
-        const stringPlace = inputPlaces.find((p) => p.number === setCar.stringInput.number);
-        if (stringPlace && stringPlace.placeType !== 'string') {
-          errors.push({
-            message: `SetCarTargets: Input${setCar.stringInput.number} must be a string-type place (is ${stringPlace.placeType})`,
-          });
-        }
-      }
-
-      return errors;
-    },
-
-    getConsumedInputNumbers: (activation) => {
-      const setCar = activation as SetCarTargetsActivation;
-      return [setCar.carInput.number, setCar.stringInput.number];
-    },
-
-    getConsumedTokens: (activation, inputs) => {
-      const setCar = activation as SetCarTargetsActivation;
-      const result: TokenConsumptionInfo[] = [];
-
-      // Consume car input
-      const carInputIndex = setCar.carInput.number - 1;
-      if (carInputIndex >= 0 && carInputIndex < inputs.length) {
-        const place = inputs[carInputIndex];
-        const indices = resolveTokenIndices(setCar.carInput, place);
-        result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-      }
-
-      // Consume string input
-      const stringInputIndex = setCar.stringInput.number - 1;
-      if (stringInputIndex >= 0 && stringInputIndex < inputs.length) {
-        const place = inputs[stringInputIndex];
-        const indices = resolveTokenIndices(setCar.stringInput, place);
-        result.push({ placeId: place.id, tokenIndices: indices, isConstant: place.isConstant ?? false });
-      }
-
-      return result;
-    },
-
-    constructActivation: (id, formData) => ({
-      id,
-      type: 'SetCarTargets',
-      carInput: formData.carInput,
-      stringInput: formData.stringInput,
-      outputs: formData.outputs,
-    } as SetCarTargetsActivation),
-  },
 };
 
-/**
- * Get all activation types as array
- */
 export function getActivationTypes(): string[] {
   return Object.keys(activationRegistry);
 }
 
-/**
- * Get activations grouped by category
- */
 export function getActivationsByCategory(): Map<string, string[]> {
   const byCategory = new Map<string, string[]>();
-
   for (const [type, reg] of Object.entries(activationRegistry)) {
     const list = byCategory.get(reg.category) || [];
     list.push(type);
     byCategory.set(reg.category, list);
   }
-
   return byCategory;
 }
 
-/**
- * Check if an activation type requires numeric inputs
- */
 export function requiresNumericInputs(type: string): boolean {
   return activationRegistry[type as keyof typeof activationRegistry]?.requiresNumericInputs ?? false;
 }

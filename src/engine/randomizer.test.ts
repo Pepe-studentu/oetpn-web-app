@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { randomizeToken } from './randomizer';
 import { RNG } from '../utils/rng';
-import type { StringRandomizerConfig } from '../types';
+import type { RandomizerConfig } from '../types';
 
 describe('String Randomizer', () => {
   it('should randomize string tokens from pool', () => {
     const rng = new RNG(12345); // Seeded RNG for deterministic testing
-    const config: StringRandomizerConfig = {
+    const config: RandomizerConfig = {
       type: 'string',
       pool: ['apple', 'banana', 'cherry', 'apple'], // apple appears twice (more likely)
     };
@@ -28,7 +28,7 @@ describe('String Randomizer', () => {
 
   it('should return original token if pool is empty', () => {
     const rng = new RNG();
-    const config: StringRandomizerConfig = {
+    const config: RandomizerConfig = {
       type: 'string',
       pool: [],
     };
@@ -41,7 +41,7 @@ describe('String Randomizer', () => {
 
   it('should return original token if type mismatch', () => {
     const rng = new RNG();
-    const config: StringRandomizerConfig = {
+    const config: RandomizerConfig = {
       type: 'string',
       pool: ['apple', 'banana'],
     };

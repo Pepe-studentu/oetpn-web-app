@@ -276,10 +276,14 @@ describe('Condition Evaluator', () => {
       expect(parseAndEvaluate('$1[0].isBus == false', context)).toBe(true);
     });
 
-    it('should throw on unknown Car property', () => {
+    it('returns undefined for an unknown property (no longer throws)', () => {
       const context = createContext([mockPlaces.carQueue]);
-      const ast = parseCondition('$1[0].unknownProperty');
-      expect(() => evaluateCondition(ast, context)).toThrow(/Unknown Car property/);
+      // Unknown property on a composite token now resolves to `undefined`
+      // (plain JS object semantics). It does not throw; expressions using it
+      // simply propagate the missing value through comparisons.
+      const ast = parseCondition('$1[0].unknownProperty != "anything"');
+      expect(() => evaluateCondition(ast, context)).not.toThrow();
+      expect(evaluateCondition(ast, context)).toBe(true);
     });
   });
 
@@ -294,7 +298,7 @@ describe('Condition Evaluator', () => {
         createCar('CarA', ['Station1'], { isBus: true }),
       ]);
       const context = createContext([carPlace], ['Station1']);
-      expect(parseAndEvaluate('$1[0].isForMe && $1[0].isBus', context)).toBe(true);
+      expect(parseAndEvaluate('$1[0].isForMe($t) && $1[0].isBus', context)).toBe(true);
     });
 
     it('should handle hasCarForMe with additional conditions', () => {
@@ -303,7 +307,7 @@ describe('Condition Evaluator', () => {
         createCar('CarB', ['Station1']),
       ]);
       const context = createContext([carPlace], ['Station1']);
-      expect(parseAndEvaluate('$1[0].isForMe && $1.count >= 2', context)).toBe(true);
+      expect(parseAndEvaluate('$1[0].isForMe($t) && $1.count >= 2', context)).toBe(true);
     });
   });
 

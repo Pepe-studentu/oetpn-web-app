@@ -3,6 +3,7 @@ import type { Node } from 'reactflow';
 import type { PlaceData, RandomizerConfig } from '../../types';
 import TokenList from './TokenList';
 import RandomizerConfigDialog from './RandomizerConfigDialog';
+import { getAllTypes, getType } from '../../mods/types';
 import './PlaceProperties.css';
 
 interface PlacePropertiesProps {
@@ -98,14 +99,13 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
         <label>Type:</label>
         <select
           value={node.data.type}
-          onChange={(e) => handleChange('type', e.target.value as PlaceData['type'])}
+          onChange={(e) => handleChange('type', e.target.value)}
         >
-          <option value="integer">Integer</option>
-          <option value="float">Float</option>
-          <option value="string">String</option>
-          <option value="boolean">Boolean</option>
-          <option value="car">Car</option>
-          <option value="fuzzy">Fuzzy (placeholder)</option>
+          {getAllTypes().map((t) => (
+            <option key={t.id} value={t.id} title={t.description ?? ''}>
+              {t.label}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -157,7 +157,7 @@ const PlaceProperties: React.FC<PlacePropertiesProps> = ({ node, onUpdate }) => 
         <div className="property-field">
           <button
             onClick={() => setRandomizerDialogOpen(true)}
-            disabled={node.data.type === 'fuzzy'}
+            disabled={!getType(node.data.type)?.randomizer}
             style={{ width: '100%', padding: '8px' }}
           >
             Configure Randomizer...

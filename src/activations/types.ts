@@ -16,7 +16,8 @@ import { randomizeToken } from '../engine/randomizer';
 interface NetworkMessagePayload {
   targetNet: string;
   targetPlace: string;
-  dataType: 'integer' | 'float' | 'string' | 'boolean' | 'car' | 'fuzzy';
+  /** A registered type id (see src/mods/types/). */
+  dataType: string;
   data: any;
 }
 
@@ -105,15 +106,6 @@ export interface ClearActivation extends BaseActivation {
 }
 
 /**
- * Arithmetic Activation: Add, Sub, or Multiply operations
- */
-export interface ArithmeticActivation extends BaseActivation {
-  type: 'Add' | 'Sub' | 'Multiply';
-  inputs: InputReference[]; // Must have 2+ inputs
-  outputs?: number[]; // Optional: 1-based output numbers (undefined = all outputs)
-}
-
-/**
  * SendOverNetwork Activation: Send tokens to another Petri net
  */
 export interface SendOverNetworkActivation extends BaseActivation {
@@ -133,13 +125,25 @@ export interface ConsumeInputActivation extends BaseActivation {
 }
 
 /**
- * SetCarTargets Activation: Takes car token and string token, updates car's targets
+ * Expression Activation: evaluate a DSL program and write its results to
+ * selected outputs. Replaces Add/Sub/Multiply/SetCarTargets.
+ *
+ * `expression` is the textual program (e.g. `$out1 := gcd($1[0], $2[0])`).
+ *
+ * Consumption is automatic: every token referenced as `$N[i]` in the
+ * expression is consumed when the activation fires. Place-level reads such
+ * as `$1.count` consume nothing. Constant places and the Copy activation
+ * are the way to read without consuming.
+ *
+ * `$outN` inside the expression refers to the activation's Nth bound output
+ * (1-based over the full output list of the transition).
  */
-export interface SetCarTargetsActivation extends BaseActivation {
-  type: 'SetCarTargets';
-  carInput: InputReference; // Car place (preferably taxi, but any car works)
-  stringInput: InputReference; // String place with comma-separated targets
-  outputs?: number[]; // Optional: 1-based output numbers (undefined = all outputs)
+export interface ExpressionActivation extends BaseActivation {
+  type: 'Expression';
+  expression: string;
+  /** AST cache; populated on first execution and on parse. */
+  ast?: import('../models/guards').Program | null;
+  parseError?: string;
 }
 
 /**
@@ -149,10 +153,9 @@ export type Activation =
   | MoveActivation
   | CopyActivation
   | ClearActivation
-  | ArithmeticActivation
+  | ExpressionActivation
   | SendOverNetworkActivation
-  | ConsumeInputActivation
-  | SetCarTargetsActivation;
+  | ConsumeInputActivation;
 
 /**
  * All activation type strings
@@ -220,18 +223,16 @@ export interface TokenConsumptionInfo {
  */
 export type FieldDefinition =
   | { name: 'input'; type: 'inputRef'; required: boolean; showTokenIndex: boolean }
-  | { name: 'inputs'; type: 'inputRefList'; minCount: number }
-  | { name: 'carInput'; type: 'inputRef'; required: boolean; showTokenIndex: boolean; placeTypeFilter: 'car' }
-  | { name: 'stringInput'; type: 'inputRef'; required: boolean; showTokenIndex: boolean; placeTypeFilter: 'string' }
   | { name: 'outputs'; type: 'outputList' }
   | { name: 'count'; type: 'number'; label: string; required: boolean }
+  | { name: 'expression'; type: 'expression'; label: string; required: boolean }
   | { name: 'targetNet'; type: 'string'; label: string; placeholder: string; required: boolean }
   | { name: 'targetPlace'; type: 'string'; label: string; placeholder: string; required: boolean };
 
 /**
  * Category for grouping activations in UI
  */
-export type ActivationCategory = 'transfer' | 'arithmetic' | 'network' | 'special';
+export type ActivationCategory = 'transfer' | 'expression' | 'network' | 'special';
 
 /**
  * Registration entry for a single activation type

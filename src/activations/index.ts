@@ -1,20 +1,16 @@
 /**
- * Activations Module
- *
- * Central export point for the activation system.
+ * Activations Module — central export point.
  */
 
-// Types
 export type {
   Activation,
   ActivationType,
   MoveActivation,
   CopyActivation,
   ClearActivation,
-  ArithmeticActivation,
+  ExpressionActivation,
   SendOverNetworkActivation,
   ConsumeInputActivation,
-  SetCarTargetsActivation,
   InputReference,
   BaseActivation,
   ExecutionContext,
@@ -27,7 +23,6 @@ export type {
   ExecutorFn,
 } from './types';
 
-// Utilities
 export {
   cloneToken,
   markForConsumption,
@@ -38,7 +33,6 @@ export {
   addTokensToOutput,
 } from './types';
 
-// Registry
 export {
   activationRegistry,
   getActivationTypes,
@@ -46,15 +40,11 @@ export {
   requiresNumericInputs,
 } from './registry';
 
-// Executors (for direct use if needed)
 export {
   executeMove,
   executeCopy,
   executeConsumeInput,
-  executeAdd,
-  executeSub,
-  executeMultiply,
   executeClear,
   executeSendOverNetwork,
-  executeSetCarTargets,
+  executeExpression,
 } from './executors';

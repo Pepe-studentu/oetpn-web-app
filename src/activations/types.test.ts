@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { addTokensToOutput } from '../activations/types';
 import { RNG } from '../utils/rng';
-import type { StringRandomizerConfig, PlaceData } from '../types';
+import type { RandomizerConfig, PlaceData } from '../types';
 
 describe('String Randomization in Place', () => {
   it('should randomize tokens when added to random string place', () => {
     const rng = new RNG(12345);
-    const config: StringRandomizerConfig = {
+    const config: RandomizerConfig = {
       type: 'string',
       pool: ['apple', 'banana', 'cherry'],
     };
@@ -35,7 +35,7 @@ describe('String Randomization in Place', () => {
 
   it('should not randomize if place is not marked as random', () => {
     const rng = new RNG(12345);
-    const config: StringRandomizerConfig = {
+    const config: RandomizerConfig = {
       type: 'string',
       pool: ['apple', 'banana', 'cherry'],
     };
@@ -61,7 +61,7 @@ describe('String Randomization in Place', () => {
   });
 
   it('should not randomize if no RNG provided', () => {
-    const config: StringRandomizerConfig = {
+    const config: RandomizerConfig = {
       type: 'string',
       pool: ['apple', 'banana', 'cherry'],
     };
