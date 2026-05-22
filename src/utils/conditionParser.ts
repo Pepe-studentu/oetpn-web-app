@@ -1,14 +1,20 @@
 /**
- * Condition Parser for OETPN Guards
+ * Expression Parser for OETPN Guards and Activations
  *
- * Implements a lexer (tokenizer) and recursive descent parser for condition expressions.
+ * Lexer + recursive-descent parser for the single expression language used
+ * by BOTH guard conditions and Expression activations.
+ *
  * Supports:
  * - Literals: numbers, strings, booleans
- * - Place references: $1, $2, $3 (Input1, Input2, Input3)
+ * - References: $1, $2, ... (input places), $t (transition tags),
+ *               $out1, $out2, ... (output places, LHS of := only)
  * - Token access: $1[0], $2[5]
- * - Property access: $1.count, $1[0].model, $2.hasCarForMe
- * - Operators: +, -, *, /, %, >, <, >=, <=, ==, !=, &&, ||, !
+ * - Chained property access: $1[0].pos.x
+ * - Method calls: $1[0].distance($2[0]), $1[0].isForMe($t)
+ * - Free functions: gcd($1[0], $2[0]), len("hello")
+ * - Operators: +, -, *, /, %, >, <, >=, <=, ==, !=, &&, ||, !, unary -
  * - Grouping: ( )
+ * - Activation programs: $out1 := <expr>; $out2 := <expr>;
  */
 
 import type {
@@ -17,28 +23,55 @@ import type {
   StringLiteral,
   BooleanLiteral,
   PlaceReference,
+  TransitionTagsReference,
   TokenAccess,
   PropertyAccess,
+  MethodCall,
+  FunctionCall,
   BinaryOperation,
   UnaryOperation,
+  Program,
+  OutputAssignment,
+  OutputReference,
 } from '../models/guards';
+
+// ============================================================================
+// Errors
+// ============================================================================
+
+/**
+ * A parse/lex error that knows where it happened. `position` is a 0-based
+ * character offset into the source; `length` is how many characters the
+ * offending span covers. It extends Error and keeps the same human-readable
+ * message, so existing `catch` sites and message-matching tests are
+ * unaffected — the editor's linter just gets a precise span to underline.
+ */
+export class DslError extends Error {
+  position: number;
+  length: number;
+  constructor(message: string, position: number, length: number = 1) {
+    super(message);
+    this.name = 'DslError';
+    this.position = position;
+    this.length = Math.max(1, length);
+  }
+}
 
 // ============================================================================
 // Token Types
 // ============================================================================
 
 const TokenType = {
-  // Literals
   NUMBER: 'NUMBER',
   STRING: 'STRING',
   TRUE: 'TRUE',
   FALSE: 'FALSE',
 
-  // Identifiers
-  PLACE_REF: 'PLACE_REF', // $1, $2, $3
-  IDENTIFIER: 'IDENTIFIER', // count, model, isBus
+  PLACE_REF: 'PLACE_REF',       // $1, $2 ...
+  OUTPUT_REF: 'OUTPUT_REF',     // $out1, $out2 ...
+  TRANSITION_TAGS: 'TRANSITION_TAGS', // $t
+  IDENTIFIER: 'IDENTIFIER',     // count, model, gcd, ...
 
-  // Operators
   PLUS: 'PLUS',
   MINUS: 'MINUS',
   MULTIPLY: 'MULTIPLY',
@@ -56,12 +89,14 @@ const TokenType = {
   OR: 'OR',
   NOT: 'NOT',
 
-  // Delimiters
   LPAREN: 'LPAREN',
   RPAREN: 'RPAREN',
   LBRACKET: 'LBRACKET',
   RBRACKET: 'RBRACKET',
   DOT: 'DOT',
+  COMMA: 'COMMA',
+  SEMICOLON: 'SEMICOLON',
+  COLON_EQUALS: 'COLON_EQUALS', // :=
 
   EOF: 'EOF',
 } as const;
@@ -75,7 +110,7 @@ interface Token {
 }
 
 // ============================================================================
-// Lexer (Tokenizer)
+// Lexer
 // ============================================================================
 
 class Lexer {
@@ -107,94 +142,96 @@ class Lexer {
   private readNumber(): Token {
     const start = this.pos;
     let numStr = '';
-
     while (this.current !== null && /[0-9.]/.test(this.current)) {
       numStr += this.current;
       this.advance();
     }
-
     const value = parseFloat(numStr);
     if (isNaN(value)) {
-      throw new Error(`Invalid number at position ${start}: ${numStr}`);
+      throw new DslError(`Invalid number at position ${start}: ${numStr}`, start, numStr.length);
     }
-
     return { type: TokenType.NUMBER, value, position: start };
   }
 
   private readString(quote: string): Token {
     const start = this.pos;
     let str = '';
-    this.advance(); // Skip opening quote
-
+    this.advance();
     while (this.current !== null && this.current !== quote) {
       if (this.current === '\\') {
         this.advance();
         if (this.current === null) break;
-        // Handle escape sequences - char can be any character after backslash
         const char: string | null = this.current;
-        if (char === 'n') {
-          str += '\n';
-        } else if (char === 't') {
-          str += '\t';
-        } else if (char === 'r') {
-          str += '\r';
-        } else if (char === '\\') {
-          str += '\\';
-        } else if (char === '"') {
-          str += '"';
-        } else if (char === "'") {
-          str += "'";
-        } else if (char) {
-          str += char;
-        }
+        if (char === 'n') str += '\n';
+        else if (char === 't') str += '\t';
+        else if (char === 'r') str += '\r';
+        else if (char === '\\') str += '\\';
+        else if (char === '"') str += '"';
+        else if (char === "'") str += "'";
+        else if (char) str += char;
       } else {
         str += this.current;
       }
       this.advance();
     }
-
     if (this.current !== quote) {
-      throw new Error(`Unterminated string at position ${start}`);
+      throw new DslError(`Unterminated string at position ${start}`, start, Math.max(1, this.pos - start));
     }
-
-    this.advance(); // Skip closing quote
+    this.advance();
     return { type: TokenType.STRING, value: str, position: start };
   }
 
   private readIdentifier(): Token {
     const start = this.pos;
     let id = '';
-
-    while (this.current !== null && /[a-zA-Z_][a-zA-Z0-9_]*/.test(this.current)) {
+    while (this.current !== null && /[a-zA-Z_0-9]/.test(this.current)) {
       id += this.current;
       this.advance();
     }
-
-    // Check for keywords
-    if (id === 'true') {
-      return { type: TokenType.TRUE, value: true, position: start };
-    }
-    if (id === 'false') {
-      return { type: TokenType.FALSE, value: false, position: start };
-    }
-
+    if (id === 'true') return { type: TokenType.TRUE, value: true, position: start };
+    if (id === 'false') return { type: TokenType.FALSE, value: false, position: start };
     return { type: TokenType.IDENTIFIER, value: id, position: start };
   }
 
-  private readPlaceReference(): Token {
+  /**
+   * Reads a $-prefixed reference:
+   *   $1, $42        → PLACE_REF (numeric value)
+   *   $out1, $out12  → OUTPUT_REF (numeric value)
+   *   $t             → TRANSITION_TAGS
+   */
+  private readDollarReference(): Token {
     const start = this.pos;
-    this.advance(); // Skip $
+    this.advance(); // skip $
 
-    if (this.current === null || !/[0-9]/.test(this.current)) {
-      throw new Error(`Invalid place reference at position ${start}: expected digit after $`);
+    // $out<number>
+    if (this.current === 'o' && this.peek(1) === 'u' && this.peek(2) === 't' && /[0-9]/.test(this.peek(3) ?? '')) {
+      this.advance(); // o
+      this.advance(); // u
+      this.advance(); // t
+      let numStr = '';
+      while (this.current !== null && /[0-9]/.test(this.current)) {
+        numStr += this.current;
+        this.advance();
+      }
+      const outputNumber = parseInt(numStr, 10);
+      return { type: TokenType.OUTPUT_REF, value: outputNumber, position: start };
     }
 
+    // $t (transition tags) — must NOT be followed by another identifier char
+    if (this.current === 't' && !/[a-zA-Z0-9_]/.test(this.peek(1) ?? '')) {
+      this.advance();
+      return { type: TokenType.TRANSITION_TAGS, value: null, position: start };
+    }
+
+    // $<digits> → PLACE_REF
+    if (this.current === null || !/[0-9]/.test(this.current)) {
+      throw new DslError(`Invalid $-reference at position ${start}: expected digit, 'out<n>', or 't' after '$'`, start, 2);
+    }
     let numStr = '';
     while (this.current !== null && /[0-9]/.test(this.current)) {
       numStr += this.current;
       this.advance();
     }
-
     const inputNumber = parseInt(numStr, 10);
     return { type: TokenType.PLACE_REF, value: inputNumber, position: start };
   }
@@ -205,132 +242,40 @@ class Lexer {
     while (this.current !== null) {
       this.skipWhitespace();
       if (this.current === null) break;
-
       const start = this.pos;
 
-      // Numbers
-      if (/[0-9]/.test(this.current)) {
-        tokens.push(this.readNumber());
-        continue;
-      }
+      if (/[0-9]/.test(this.current)) { tokens.push(this.readNumber()); continue; }
+      if (this.current === '"' || this.current === "'") { tokens.push(this.readString(this.current)); continue; }
+      if (this.current === '$') { tokens.push(this.readDollarReference()); continue; }
+      if (/[a-zA-Z_]/.test(this.current)) { tokens.push(this.readIdentifier()); continue; }
 
-      // Strings
-      if (this.current === '"' || this.current === "'") {
-        tokens.push(this.readString(this.current));
-        continue;
-      }
+      // Two-char operators
+      if (this.current === '&' && this.peek() === '&') { tokens.push({ type: TokenType.AND, value: '&&', position: start }); this.advance(); this.advance(); continue; }
+      if (this.current === '|' && this.peek() === '|') { tokens.push({ type: TokenType.OR, value: '||', position: start }); this.advance(); this.advance(); continue; }
+      if (this.current === '=' && this.peek() === '=') { tokens.push({ type: TokenType.EQ, value: '==', position: start }); this.advance(); this.advance(); continue; }
+      if (this.current === '!' && this.peek() === '=') { tokens.push({ type: TokenType.NEQ, value: '!=', position: start }); this.advance(); this.advance(); continue; }
+      if (this.current === '>' && this.peek() === '=') { tokens.push({ type: TokenType.GTE, value: '>=', position: start }); this.advance(); this.advance(); continue; }
+      if (this.current === '<' && this.peek() === '=') { tokens.push({ type: TokenType.LTE, value: '<=', position: start }); this.advance(); this.advance(); continue; }
+      if (this.current === ':' && this.peek() === '=') { tokens.push({ type: TokenType.COLON_EQUALS, value: ':=', position: start }); this.advance(); this.advance(); continue; }
 
-      // Place references ($1, $2, etc.)
-      if (this.current === '$') {
-        tokens.push(this.readPlaceReference());
-        continue;
-      }
-
-      // Identifiers and keywords
-      if (/[a-zA-Z_]/.test(this.current)) {
-        tokens.push(this.readIdentifier());
-        continue;
-      }
-
-      // Two-character operators
-      if (this.current === '&' && this.peek() === '&') {
-        tokens.push({ type: TokenType.AND, value: '&&', position: start });
-        this.advance();
-        this.advance();
-        continue;
-      }
-
-      if (this.current === '|' && this.peek() === '|') {
-        tokens.push({ type: TokenType.OR, value: '||', position: start });
-        this.advance();
-        this.advance();
-        continue;
-      }
-
-      if (this.current === '=' && this.peek() === '=') {
-        tokens.push({ type: TokenType.EQ, value: '==', position: start });
-        this.advance();
-        this.advance();
-        continue;
-      }
-
-      if (this.current === '!' && this.peek() === '=') {
-        tokens.push({ type: TokenType.NEQ, value: '!=', position: start });
-        this.advance();
-        this.advance();
-        continue;
-      }
-
-      if (this.current === '>' && this.peek() === '=') {
-        tokens.push({ type: TokenType.GTE, value: '>=', position: start });
-        this.advance();
-        this.advance();
-        continue;
-      }
-
-      if (this.current === '<' && this.peek() === '=') {
-        tokens.push({ type: TokenType.LTE, value: '<=', position: start });
-        this.advance();
-        this.advance();
-        continue;
-      }
-
-      // Single-character operators
       switch (this.current) {
-        case '+':
-          tokens.push({ type: TokenType.PLUS, value: '+', position: start });
-          this.advance();
-          break;
-        case '-':
-          tokens.push({ type: TokenType.MINUS, value: '-', position: start });
-          this.advance();
-          break;
-        case '*':
-          tokens.push({ type: TokenType.MULTIPLY, value: '*', position: start });
-          this.advance();
-          break;
-        case '/':
-          tokens.push({ type: TokenType.DIVIDE, value: '/', position: start });
-          this.advance();
-          break;
-        case '%':
-          tokens.push({ type: TokenType.MODULO, value: '%', position: start });
-          this.advance();
-          break;
-        case '>':
-          tokens.push({ type: TokenType.GT, value: '>', position: start });
-          this.advance();
-          break;
-        case '<':
-          tokens.push({ type: TokenType.LT, value: '<', position: start });
-          this.advance();
-          break;
-        case '!':
-          tokens.push({ type: TokenType.NOT, value: '!', position: start });
-          this.advance();
-          break;
-        case '(':
-          tokens.push({ type: TokenType.LPAREN, value: '(', position: start });
-          this.advance();
-          break;
-        case ')':
-          tokens.push({ type: TokenType.RPAREN, value: ')', position: start });
-          this.advance();
-          break;
-        case '[':
-          tokens.push({ type: TokenType.LBRACKET, value: '[', position: start });
-          this.advance();
-          break;
-        case ']':
-          tokens.push({ type: TokenType.RBRACKET, value: ']', position: start });
-          this.advance();
-          break;
-        case '.':
-          tokens.push({ type: TokenType.DOT, value: '.', position: start });
-          this.advance();
-          break;
+        case '+': tokens.push({ type: TokenType.PLUS, value: '+', position: start }); this.advance(); break;
+        case '-': tokens.push({ type: TokenType.MINUS, value: '-', position: start }); this.advance(); break;
+        case '*': tokens.push({ type: TokenType.MULTIPLY, value: '*', position: start }); this.advance(); break;
+        case '/': tokens.push({ type: TokenType.DIVIDE, value: '/', position: start }); this.advance(); break;
+        case '%': tokens.push({ type: TokenType.MODULO, value: '%', position: start }); this.advance(); break;
+        case '>': tokens.push({ type: TokenType.GT, value: '>', position: start }); this.advance(); break;
+        case '<': tokens.push({ type: TokenType.LT, value: '<', position: start }); this.advance(); break;
+        case '!': tokens.push({ type: TokenType.NOT, value: '!', position: start }); this.advance(); break;
+        case '(': tokens.push({ type: TokenType.LPAREN, value: '(', position: start }); this.advance(); break;
+        case ')': tokens.push({ type: TokenType.RPAREN, value: ')', position: start }); this.advance(); break;
+        case '[': tokens.push({ type: TokenType.LBRACKET, value: '[', position: start }); this.advance(); break;
+        case ']': tokens.push({ type: TokenType.RBRACKET, value: ']', position: start }); this.advance(); break;
+        case '.': tokens.push({ type: TokenType.DOT, value: '.', position: start }); this.advance(); break;
+        case ',': tokens.push({ type: TokenType.COMMA, value: ',', position: start }); this.advance(); break;
+        case ';': tokens.push({ type: TokenType.SEMICOLON, value: ';', position: start }); this.advance(); break;
         default:
-          throw new Error(`Unexpected character at position ${start}: '${this.current}'`);
+          throw new DslError(`Unexpected character at position ${start}: '${this.current}'`, start, 1);
       }
     }
 
@@ -340,23 +285,16 @@ class Lexer {
 }
 
 // ============================================================================
-// Parser (Recursive Descent)
+// Parser
 // ============================================================================
 
-/**
- * Grammar (operator precedence from lowest to highest):
- *
- * expression   → logicalOr
- * logicalOr    → logicalAnd ( "||" logicalAnd )*
- * logicalAnd   → equality ( "&&" equality )*
- * equality     → comparison ( ("==" | "!=") comparison )*
- * comparison   → term ( (">" | "<" | ">=" | "<=") term )*
- * term         → factor ( ("+" | "-") factor )*
- * factor       → unary ( ("*" | "/" | "%") unary )*
- * unary        → "!" unary | primary
- * primary      → NUMBER | STRING | TRUE | FALSE | placeRef | "(" expression ")"
- * placeRef     → PLACE_REF ("[" NUMBER "]")? ("." IDENTIFIER)?
- */
+/** Best-effort source span of a token, for error squiggles. */
+function tokenLength(t: Token): number {
+  if (t.type === TokenType.EOF) return 1;
+  if (t.type === TokenType.STRING) return String(t.value ?? '').length + 2;
+  return String(t.value ?? '').length || 1;
+}
+
 class Parser {
   private tokens: Token[];
   private current: number = 0;
@@ -365,275 +303,271 @@ class Parser {
     this.tokens = tokens;
   }
 
-  private peek(): Token {
-    return this.tokens[this.current];
-  }
-
-  private previous(): Token {
-    return this.tokens[this.current - 1];
-  }
-
-  private isAtEnd(): boolean {
-    return this.peek().type === TokenType.EOF;
-  }
-
-  private advance(): Token {
-    if (!this.isAtEnd()) this.current++;
-    return this.previous();
-  }
-
-  private check(type: TokenType): boolean {
-    if (this.isAtEnd()) return false;
-    return this.peek().type === type;
-  }
-
+  private peek(): Token { return this.tokens[this.current]; }
+  private previous(): Token { return this.tokens[this.current - 1]; }
+  private isAtEnd(): boolean { return this.peek().type === TokenType.EOF; }
+  private advance(): Token { if (!this.isAtEnd()) this.current++; return this.previous(); }
+  private check(type: TokenType): boolean { if (this.isAtEnd()) return false; return this.peek().type === type; }
   private match(...types: TokenType[]): boolean {
-    for (const type of types) {
-      if (this.check(type)) {
-        this.advance();
-        return true;
-      }
-    }
+    for (const type of types) { if (this.check(type)) { this.advance(); return true; } }
     return false;
   }
-
   private consume(type: TokenType, message: string): Token {
     if (this.check(type)) return this.advance();
-    const token = this.peek();
-    throw new Error(`${message} at position ${token.position}`);
+    const t = this.peek();
+    throw new DslError(`${message} at position ${t.position}`, t.position, tokenLength(t));
   }
 
   // expression → logicalOr
-  private expression(): Expression {
-    return this.logicalOr();
-  }
+  private expression(): Expression { return this.logicalOr(); }
 
-  // logicalOr → logicalAnd ( "||" logicalAnd )*
   private logicalOr(): Expression {
     let expr = this.logicalAnd();
-
     while (this.match(TokenType.OR)) {
-      const operator = '||';
       const right = this.logicalAnd();
-      expr = {
-        type: 'BinaryOperation',
-        operator,
-        left: expr,
-        right,
-      } as BinaryOperation;
+      expr = { type: 'BinaryOperation', operator: '||', left: expr, right } as BinaryOperation;
     }
-
     return expr;
   }
 
-  // logicalAnd → equality ( "&&" equality )*
   private logicalAnd(): Expression {
     let expr = this.equality();
-
     while (this.match(TokenType.AND)) {
-      const operator = '&&';
       const right = this.equality();
-      expr = {
-        type: 'BinaryOperation',
-        operator,
-        left: expr,
-        right,
-      } as BinaryOperation;
+      expr = { type: 'BinaryOperation', operator: '&&', left: expr, right } as BinaryOperation;
     }
-
     return expr;
   }
 
-  // equality → comparison ( ("==" | "!=") comparison )*
   private equality(): Expression {
     let expr = this.comparison();
-
     while (this.match(TokenType.EQ, TokenType.NEQ)) {
       const operator = this.previous().value;
       const right = this.comparison();
-      expr = {
-        type: 'BinaryOperation',
-        operator,
-        left: expr,
-        right,
-      } as BinaryOperation;
+      expr = { type: 'BinaryOperation', operator, left: expr, right } as BinaryOperation;
     }
-
     return expr;
   }
 
-  // comparison → term ( (">" | "<" | ">=" | "<=") term )*
   private comparison(): Expression {
     let expr = this.term();
-
     while (this.match(TokenType.GT, TokenType.LT, TokenType.GTE, TokenType.LTE)) {
       const operator = this.previous().value;
       const right = this.term();
-      expr = {
-        type: 'BinaryOperation',
-        operator,
-        left: expr,
-        right,
-      } as BinaryOperation;
+      expr = { type: 'BinaryOperation', operator, left: expr, right } as BinaryOperation;
     }
-
     return expr;
   }
 
-  // term → factor ( ("+" | "-") factor )*
   private term(): Expression {
     let expr = this.factor();
-
     while (this.match(TokenType.PLUS, TokenType.MINUS)) {
       const operator = this.previous().value;
       const right = this.factor();
-      expr = {
-        type: 'BinaryOperation',
-        operator,
-        left: expr,
-        right,
-      } as BinaryOperation;
+      expr = { type: 'BinaryOperation', operator, left: expr, right } as BinaryOperation;
     }
-
     return expr;
   }
 
-  // factor → unary ( ("*" | "/" | "%") unary )*
   private factor(): Expression {
     let expr = this.unary();
-
     while (this.match(TokenType.MULTIPLY, TokenType.DIVIDE, TokenType.MODULO)) {
       const operator = this.previous().value;
       const right = this.unary();
-      expr = {
-        type: 'BinaryOperation',
-        operator,
-        left: expr,
-        right,
-      } as BinaryOperation;
+      expr = { type: 'BinaryOperation', operator, left: expr, right } as BinaryOperation;
     }
-
     return expr;
   }
 
-  // unary → "!" unary | primary
   private unary(): Expression {
     if (this.match(TokenType.NOT)) {
-      const operator = '!';
       const operand = this.unary();
-      return {
-        type: 'UnaryOperation',
-        operator,
-        operand,
-      } as UnaryOperation;
+      return { type: 'UnaryOperation', operator: '!', operand } as UnaryOperation;
     }
-
-    return this.primary();
+    if (this.match(TokenType.MINUS)) {
+      const operand = this.unary();
+      return { type: 'UnaryOperation', operator: '-', operand } as UnaryOperation;
+    }
+    return this.postfix();
   }
 
-  // primary → NUMBER | STRING | TRUE | FALSE | placeRef | "(" expression ")"
+  /**
+   * postfix → primary ( "[" NUMBER "]" | "." IDENTIFIER ("(" args ")")? )*
+   * Handles chained access and method calls on any primary expression.
+   */
+  private postfix(): Expression {
+    let expr = this.primary();
+    while (true) {
+      if (this.match(TokenType.LBRACKET)) {
+        this.consume(TokenType.NUMBER, 'Expected number inside brackets');
+        const numTok = this.previous();
+        const index = numTok.value;
+        if (!Number.isInteger(index) || index < 0) {
+          throw new DslError(`Token index must be a non-negative integer, got ${index}`, numTok.position, tokenLength(numTok));
+        }
+        const rbracket = this.consume(TokenType.RBRACKET, "Expected ']' after token index");
+        // [index] is only meaningful directly after a PlaceReference.
+        // For everything else, raise a clear error.
+        if (expr.type !== 'PlaceReference') {
+          throw new DslError(`Token index [${index}] is only valid after a place reference like $1`, numTok.position, tokenLength(numTok));
+        }
+        expr = {
+          type: 'TokenAccess',
+          place: expr as PlaceReference,
+          index,
+          from: expr.from,
+          to: rbracket.position + 1,
+        } as TokenAccess;
+      } else if (this.match(TokenType.DOT)) {
+        const nameTok = this.consume(TokenType.IDENTIFIER, "Expected property or method name after '.'");
+        const name = nameTok.value;
+        if (this.match(TokenType.LPAREN)) {
+          const args = this.parseCallArgs();
+          expr = {
+            type: 'MethodCall', object: expr, method: name, args,
+            from: nameTok.position, to: nameTok.position + String(name).length,
+          } as MethodCall;
+        } else {
+          expr = {
+            type: 'PropertyAccess', object: expr, property: name,
+            from: nameTok.position, to: nameTok.position + String(name).length,
+          } as PropertyAccess;
+        }
+      } else {
+        break;
+      }
+    }
+    return expr;
+  }
+
+  private parseCallArgs(): Expression[] {
+    const args: Expression[] = [];
+    if (!this.check(TokenType.RPAREN)) {
+      args.push(this.expression());
+      while (this.match(TokenType.COMMA)) {
+        args.push(this.expression());
+      }
+    }
+    this.consume(TokenType.RPAREN, "Expected ')' after arguments");
+    return args;
+  }
+
   private primary(): Expression {
-    // Number literal
     if (this.match(TokenType.NUMBER)) {
-      return {
-        type: 'NumberLiteral',
-        value: this.previous().value,
-      } as NumberLiteral;
+      return { type: 'NumberLiteral', value: this.previous().value } as NumberLiteral;
     }
-
-    // String literal
     if (this.match(TokenType.STRING)) {
-      return {
-        type: 'StringLiteral',
-        value: this.previous().value,
-      } as StringLiteral;
+      return { type: 'StringLiteral', value: this.previous().value } as StringLiteral;
     }
-
-    // Boolean literals
     if (this.match(TokenType.TRUE)) {
-      return {
-        type: 'BooleanLiteral',
-        value: true,
-      } as BooleanLiteral;
+      return { type: 'BooleanLiteral', value: true } as BooleanLiteral;
     }
-
     if (this.match(TokenType.FALSE)) {
-      return {
-        type: 'BooleanLiteral',
-        value: false,
-      } as BooleanLiteral;
+      return { type: 'BooleanLiteral', value: false } as BooleanLiteral;
     }
-
-    // Place reference (with optional token access and property access)
+    if (this.match(TokenType.TRANSITION_TAGS)) {
+      return { type: 'TransitionTagsReference' } as TransitionTagsReference;
+    }
     if (this.match(TokenType.PLACE_REF)) {
-      return this.placeRef();
+      const tok = this.previous();
+      const inputNumber = tok.value;
+      return {
+        type: 'PlaceReference', inputNumber,
+        from: tok.position, to: tok.position + String(inputNumber).length + 1,
+      } as PlaceReference;
     }
-
-    // Grouped expression
+    if (this.match(TokenType.OUTPUT_REF)) {
+      const t = this.previous();
+      throw new DslError(`$out${t.value} is only valid on the left-hand side of ':=' at position ${t.position}`, t.position, tokenLength(t));
+    }
+    if (this.match(TokenType.IDENTIFIER)) {
+      const name = this.previous().value;
+      const namePos = this.previous().position;
+      if (this.match(TokenType.LPAREN)) {
+        const args = this.parseCallArgs();
+        return {
+          type: 'FunctionCall', name, args,
+          from: namePos, to: namePos + String(name).length,
+        } as FunctionCall;
+      }
+      throw new DslError(`Bare identifier '${name}' at position ${namePos}. Did you mean '${name}(...)' or '$1.${name}'?`, namePos, String(name).length);
+    }
     if (this.match(TokenType.LPAREN)) {
       const expr = this.expression();
-      this.consume(TokenType.RPAREN, 'Expected \')\' after expression');
+      this.consume(TokenType.RPAREN, "Expected ')' after expression");
       return expr;
     }
-
     const token = this.peek();
-    throw new Error(`Unexpected token at position ${token.position}: ${token.value}`);
+    throw new DslError(`Unexpected token at position ${token.position}: ${token.value}`, token.position, tokenLength(token));
   }
 
-  // placeRef → PLACE_REF ("[" NUMBER "]")? ("." IDENTIFIER)?
-  private placeRef(): Expression {
-    const inputNumber = this.previous().value;
-    let base: PlaceReference | TokenAccess = {
-      type: 'PlaceReference',
-      inputNumber,
-    };
-
-    // Token access: $1[0]
-    if (this.match(TokenType.LBRACKET)) {
-      this.consume(TokenType.NUMBER, 'Expected number inside brackets');
-      const index = this.previous().value;
-
-      if (!Number.isInteger(index) || index < 0) {
-        throw new Error(`Token index must be a non-negative integer, got ${index}`);
-      }
-
-      this.consume(TokenType.RBRACKET, 'Expected \']\' after token index');
-
-      base = {
-        type: 'TokenAccess',
-        place: { type: 'PlaceReference', inputNumber },
-        index,
-      } as TokenAccess;
+  public parseExpression(): Expression {
+    const expr = this.expression();
+    if (!this.isAtEnd()) {
+      const t = this.peek();
+      throw new DslError(`Unexpected token at position ${t.position}: ${t.value}`, t.position, tokenLength(t));
     }
-
-    // Property access: $1.count or $1[0].model
-    if (this.match(TokenType.DOT)) {
-      this.consume(TokenType.IDENTIFIER, 'Expected property name after \'.\'');
-      const property = this.previous().value;
-
-      return {
-        type: 'PropertyAccess',
-        object: base,
-        property,
-      } as PropertyAccess;
-    }
-
-    return base;
+    return expr;
   }
 
-  public parse(): Expression {
-    try {
-      const expr = this.expression();
+  /**
+   * Parses an activation Program: a sequence of '$outN := <expression>;'
+   * statements. A bare expression (no := and no ;) is treated as
+   * '$out1 := <expression>' for ergonomics.
+   */
+  public parseProgram(): Program {
+    const statements: OutputAssignment[] = [];
 
+    // Bare-expression shorthand: if the input has no := and no ;, treat the
+    // whole thing as $out1 := <expression>.
+    const hasAssignment = this.tokens.some((t) => t.type === TokenType.COLON_EQUALS);
+    const hasSemicolon = this.tokens.some((t) => t.type === TokenType.SEMICOLON);
+    if (!hasAssignment && !hasSemicolon) {
+      const value = this.expression();
       if (!this.isAtEnd()) {
-        const token = this.peek();
-        throw new Error(`Unexpected token at position ${token.position}: ${token.value}`);
+        const t = this.peek();
+        throw new DslError(`Unexpected token at position ${t.position}: ${t.value}`, t.position, tokenLength(t));
       }
-
-      return expr;
-    } catch (error) {
-      throw new Error(`Parse error: ${(error as Error).message}`);
+      statements.push({
+        type: 'OutputAssignment',
+        target: { type: 'OutputReference', outputNumber: 1 } as OutputReference,
+        value,
+      });
+      return { type: 'Program', statements };
     }
+
+    while (!this.isAtEnd()) {
+      const target = this.parseOutputTarget();
+      this.consume(TokenType.COLON_EQUALS, "Expected ':=' after $outN");
+      const value = this.expression();
+      statements.push({ type: 'OutputAssignment', target, value });
+      if (this.match(TokenType.SEMICOLON)) {
+        // Optional trailing semicolon: a `;` at EOF is fine.
+        continue;
+      }
+      if (!this.isAtEnd()) {
+        const t = this.peek();
+        throw new DslError(`Expected ';' between statements at position ${t.position}`, t.position, tokenLength(t));
+      }
+    }
+
+    if (statements.length === 0) {
+      throw new Error('Activation program is empty');
+    }
+
+    return { type: 'Program', statements };
+  }
+
+  private parseOutputTarget(): OutputReference {
+    if (this.match(TokenType.OUTPUT_REF)) {
+      const t = this.previous();
+      return {
+        type: 'OutputReference', outputNumber: t.value,
+        from: t.position, to: t.position + 4 + String(t.value).length,
+      } as OutputReference;
+    }
+    const t = this.peek();
+    throw new DslError(`Expected $outN at position ${t.position}, got ${t.value}`, t.position, tokenLength(t));
   }
 }
 
@@ -642,15 +576,23 @@ class Parser {
 // ============================================================================
 
 /**
- * Parse a condition expression into an AST
- *
- * @param text - Condition text (e.g., "$1.count > 0 && $2[0] < 5")
- * @returns Parsed AST
- * @throws Error if parsing fails
+ * Parse a guard condition expression into an AST.
+ * Throws on parse errors.
  */
 export function parseCondition(text: string): Expression {
   const lexer = new Lexer(text);
   const tokens = lexer.tokenize();
   const parser = new Parser(tokens);
-  return parser.parse();
+  return parser.parseExpression();
+}
+
+/**
+ * Parse an activation program (one or more '$outN := <expr>;' statements,
+ * or a bare expression which is treated as '$out1 := <expr>').
+ */
+export function parseProgram(text: string): Program {
+  const lexer = new Lexer(text);
+  const tokens = lexer.tokenize();
+  const parser = new Parser(tokens);
+  return parser.parseProgram();
 }

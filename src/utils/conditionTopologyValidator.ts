@@ -174,53 +174,9 @@ export function validateConditionTopology(
           return;
         }
 
-        // Validate property against place type
-        const property = propAccess.property;
-
-        // Place-level properties
-        if (propAccess.object.type === 'PlaceReference') {
-          // .count and .full are valid for all places
-          if (property === 'count' || property === 'full') {
-            // Valid
-          } else {
-            errors.push({
-              message: `$${inputNumber}.${property} - Unknown place-level property '${property}'. Valid: 'count', 'full'.`,
-            });
-          }
-        }
-
-        // Token-level properties
-        if (propAccess.object.type === 'TokenAccess') {
-          // Car token properties
-          const carProps = ['model', 'color', 'targets', 'isBus', 'isTaxi', 'isPriority', 'isForMe'];
-
-          if (carProps.includes(property)) {
-            if (placeInfo.placeType !== 'car') {
-              errors.push({
-                message: `$${inputNumber}[i].${property} - Property '${property}' is only valid for Car tokens. Input${inputNumber} (${placeInfo.placeName}) is type '${placeInfo.placeType}'.`,
-              });
-            }
-          } else if (property === 'value') {
-            // Fuzzy token property (future)
-            if (placeInfo.placeType !== 'fuzzy') {
-              errors.push({
-                message: `$${inputNumber}[i].${property} - Property 'value' is only valid for Fuzzy tokens. Input${inputNumber} (${placeInfo.placeName}) is type '${placeInfo.placeType}'.`,
-              });
-            }
-          } else {
-            // For simple types (integer, float), token access returns the value directly
-            // So properties don't make sense
-            if (['integer', 'float', 'string', 'boolean'].includes(placeInfo.placeType)) {
-              errors.push({
-                message: `$${inputNumber}[i].${property} - Token-level properties not valid for '${placeInfo.placeType}' type. Use $${inputNumber}[i] directly to access the value.`,
-              });
-            } else {
-              errors.push({
-                message: `$${inputNumber}[i].${property} - Unknown token property '${property}' for type '${placeInfo.placeType}'.`,
-              });
-            }
-          }
-        }
+        // Property/field/method name resolution is handled by the
+        // registry-driven checker in dslSemantics.ts — no hardcoded per-type
+        // property lists here (they would wrongly reject new mod types).
         break;
       }
 

@@ -1,11 +1,7 @@
 /**
  * Guards Data Model for OETPN Petri Nets
  *
- * This module defines the complete type system for guards (conditions and activations).
- * Guards determine when transitions can fire and what operations they perform.
- *
- * ACTIVATION TYPES: Now imported from src/activations/ module.
- * This file re-exports them for backward compatibility.
+ * Defines the guard / condition / activation type system.
  */
 
 // ============================================================================
@@ -18,10 +14,9 @@ export type {
   MoveActivation,
   CopyActivation,
   ClearActivation,
-  ArithmeticActivation,
+  ExpressionActivation,
   SendOverNetworkActivation,
   ConsumeInputActivation,
-  SetCarTargetsActivation,
   InputReference,
   BaseActivation,
 } from '../activations';
@@ -29,72 +24,89 @@ export type {
 import { getConsumedInputNumbers } from '../activations/utils';
 
 // ============================================================================
-// AST Node Types (for parsed condition expressions)
+// AST Node Types (for parsed expressions — guards AND activations)
 // ============================================================================
 
-/**
- * Base interface for all AST nodes
- */
 export interface ASTNode {
   type: string;
+  /**
+   * Optional source span of the node's identifying token (a property/method/
+   * function name, or a $N/$outN reference). Set by the parser; used by the
+   * editor to underline semantic diagnostics at the exact spot.
+   */
+  from?: number;
+  to?: number;
 }
 
-/**
- * Numeric literal: 42, 3.14, -5.0
- */
 export interface NumberLiteral extends ASTNode {
   type: 'NumberLiteral';
   value: number;
 }
 
-/**
- * String literal: "hello", 'world'
- */
 export interface StringLiteral extends ASTNode {
   type: 'StringLiteral';
   value: string;
 }
 
-/**
- * Boolean literal: true, false
- */
 export interface BooleanLiteral extends ASTNode {
   type: 'BooleanLiteral';
   value: boolean;
 }
 
-/**
- * Place reference: $1, $2, $3
- * References input places by their arc priority number
- */
+/** Input place reference: $1, $2, $3 (1-based by arc priority). */
 export interface PlaceReference extends ASTNode {
   type: 'PlaceReference';
-  inputNumber: number; // 1-based (Input1 = 1, Input2 = 2)
+  inputNumber: number;
 }
 
-/**
- * Token access: $1[0], $2[5]
- * Accesses a specific token by index in a place
- */
+/** Output reference: $out1, $out2 — only legal as the LHS of an OutputAssignment. */
+export interface OutputReference extends ASTNode {
+  type: 'OutputReference';
+  outputNumber: number;
+}
+
+/** Transition tags reference: $t — the firing transition's tags (string array). */
+export interface TransitionTagsReference extends ASTNode {
+  type: 'TransitionTagsReference';
+}
+
+/** Specific token by index: $1[0], $2[5]. */
 export interface TokenAccess extends ASTNode {
   type: 'TokenAccess';
   place: PlaceReference;
-  index: number; // 0-based token index
+  index: number;
 }
 
 /**
- * Property access: $1.count, $1[0].model, $2[0].isForMe
- * Accesses properties on places or tokens
+ * Property access: $1.count, $1[0].pos.x, gcd(a,b).foo
+ * `object` is now any expression so chains work.
  */
 export interface PropertyAccess extends ASTNode {
   type: 'PropertyAccess';
-  object: PlaceReference | TokenAccess;
-  property: string; // 'count', 'full', 'model', 'isBus', 'isForMe', etc.
+  object: Expression;
+  property: string;
 }
 
 /**
- * Binary operation: +, -, *, /, %, >, <, ==, !=, >=, <=, &&, ||
+ * Method call: $1[0].distance($2[0]), $1[0].isForMe($t)
  */
+export interface MethodCall extends ASTNode {
+  type: 'MethodCall';
+  object: Expression;
+  method: string;
+  args: Expression[];
+}
+
+/**
+ * Free function call: gcd($1[0], $2[0]), len($1[0])
+ * Resolved through the function registry (src/mods/stdlib/).
+ */
+export interface FunctionCall extends ASTNode {
+  type: 'FunctionCall';
+  name: string;
+  args: Expression[];
+}
+
 export interface BinaryOperation extends ASTNode {
   type: 'BinaryOperation';
   operator: string;
@@ -102,27 +114,44 @@ export interface BinaryOperation extends ASTNode {
   right: Expression;
 }
 
-/**
- * Unary operation: !
- */
 export interface UnaryOperation extends ASTNode {
   type: 'UnaryOperation';
-  operator: '!';
+  operator: '!' | '-';
   operand: Expression;
 }
 
-/**
- * Union type for all expression nodes
- */
+/** Any value-producing expression. */
 export type Expression =
   | NumberLiteral
   | StringLiteral
   | BooleanLiteral
   | PlaceReference
+  | TransitionTagsReference
   | TokenAccess
   | PropertyAccess
+  | MethodCall
+  | FunctionCall
   | BinaryOperation
   | UnaryOperation;
+
+// ============================================================================
+// Activation Program AST (one or more statements)
+// ============================================================================
+
+/** Statement: $out1 := <expression>. Only legal inside a Program. */
+export interface OutputAssignment extends ASTNode {
+  type: 'OutputAssignment';
+  target: OutputReference;
+  value: Expression;
+}
+
+export type Statement = OutputAssignment;
+
+/** An activation body: a sequence of $outN := <expr> assignments. */
+export interface Program extends ASTNode {
+  type: 'Program';
+  statements: Statement[];
+}
 
 // ============================================================================
 // Condition Definition
@@ -130,7 +159,6 @@ export type Expression =
 
 /**
  * Condition: text-based expression that evaluates to boolean
- * Examples: "$1.count > 0", "$1[0] > 5.5 && $2[0].isForMe"
  */
 export interface Condition {
   id: string;
@@ -145,9 +173,6 @@ export interface Condition {
 
 import type { Activation } from '../activations';
 
-/**
- * Guard Mapping: IF condition THEN activations
- */
 export interface Guard {
   id: string;
   condition: Condition;
@@ -159,9 +184,6 @@ export interface Guard {
 // Runtime Evaluation Context
 // ============================================================================
 
-/**
- * Context provided to condition evaluator at runtime
- */
 export interface EvaluationContext {
   inputs: {
     id: string;
@@ -169,6 +191,7 @@ export interface EvaluationContext {
     type: string;
     tokens: any[];
     count: number;
+    capacity?: number;
   }[];
   transition: {
     id: string;
@@ -177,13 +200,20 @@ export interface EvaluationContext {
   };
 }
 
+/**
+ * Extra context for activation expressions (Pillar B). Carries the outputs
+ * so $outN assignments can deliver values back to the activation executor.
+ */
+export interface ProgramContext extends EvaluationContext {
+  outputCount: number;
+  /** Called by the evaluator for each $outN := <expr> statement. */
+  writeOutput: (outputNumber: number, value: unknown) => void;
+}
+
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
-/**
- * Create the default guard for new transitions
- */
 export function createDefaultGuard(inputCount: number = 0): Guard {
   let conditionText: string;
   if (inputCount <= 0) {
@@ -214,16 +244,11 @@ export function createDefaultGuard(inputCount: number = 0): Guard {
   };
 }
 
-/**
- * Determine which input numbers are consumed by a guard's activations
- */
 export function getConsumedInputs(guard: Guard): Set<number> {
   const consumed = new Set<number>();
-
   guard.activations.forEach((activation) => {
     const inputNumbers = getConsumedInputNumbers(activation);
     inputNumbers.forEach((num) => consumed.add(num));
   });
-
   return consumed;
 }

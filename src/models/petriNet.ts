@@ -13,7 +13,8 @@ export interface PetriNetPlace {
   id: string;
   name: string;
   position: { x: number; y: number };
-  type: 'integer' | 'float' | 'string' | 'boolean' | 'car' | 'fuzzy';
+  /** A registered type id (see src/mods/types/). */
+  type: string;
   tokens: Token[];
   initialTokens: Token[];
   capacity?: number;

@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Condition } from '../../models/guards';
 import { parseCondition } from '../../utils/conditionParser';
 import {
   validateConditionTopology,
-  getAvailableReferences,
   type InputPlaceInfo,
 } from '../../utils/conditionTopologyValidator';
+import DslSyntaxHelp from './DslSyntaxHelp';
+import DslEditor from './DslEditor';
 import './ConditionBuilder.css';
 
 interface ConditionBuilderProps {
@@ -23,9 +24,7 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
   onValidationChange,
   autoFocus = false,
 }) => {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(condition.text);
-  const [showSyntaxHelp, setShowSyntaxHelp] = useState(false);
   const [topologyErrors, setTopologyErrors] = useState<string[]>([]);
   const [localAst, setLocalAst] = useState(condition.ast);
   const [localParseError, setLocalParseError] = useState(condition.parseError);
@@ -127,22 +126,8 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Only run on mount
 
-  // Auto-focus the textarea if requested (for new guards)
-  useEffect(() => {
-    if (autoFocus && textareaRef.current) {
-      textareaRef.current.focus();
-    }
-  }, [autoFocus]);
-
   const handleBlur = () => {
     parseAndValidate(text);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    // Allow Ctrl+Enter to blur (trigger parse)
-    if (e.ctrlKey && e.key === 'Enter') {
-      (e.currentTarget as HTMLTextAreaElement).blur();
-    }
   };
 
   const hasParseError = localParseError !== undefined && text.trim() !== '';
@@ -151,17 +136,16 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
 
   return (
     <div className="condition-builder">
-      <label htmlFor="condition-text" />
-      <textarea
-        ref={textareaRef}
+      <DslEditor
         id="condition-text"
-        className={`condition-textarea ${hasParseError || hasTopologyError ? 'error' : ''}`}
+        mode="condition"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={setText}
         onBlur={handleBlur}
-        onKeyDown={handleKeyDown}
+        autoFocus={autoFocus}
+        inputTypes={inputPlaces.map((p) => p.placeType)}
+        outputCount={0}
         placeholder="e.g., $1.count > 0 && $2[0] < 5"
-        rows={4}
       />
 
       {hasParseError && (
@@ -192,97 +176,7 @@ const ConditionBuilder: React.FC<ConditionBuilderProps> = ({
         </div>
       )}
 
-      <div className="syntax-help-section">
-        <button
-          type="button"
-          className="syntax-help-toggle"
-          onClick={() => setShowSyntaxHelp(!showSyntaxHelp)}
-        >
-          {showSyntaxHelp ? '▼' : '▶'} Syntax Help
-        </button>
-
-        {showSyntaxHelp && (
-          <div className="syntax-help-content">
-            <h4>Available References (for this transition)</h4>
-            {inputPlaces.length === 0 ? (
-              <p className="no-inputs-warning">
-                This transition has no input arcs. Connect places to this transition to use references.
-              </p>
-            ) : (
-              <ul className="available-refs">
-                {getAvailableReferences(inputPlaces).map((ref, i) => (
-                  <li key={i}>{ref}</li>
-                ))}
-              </ul>
-            )}
-
-            <h4>General Syntax</h4>
-            <ul>
-              <li>
-                <code>$N[i]</code> - Token at index i (e.g., <code>$1[0]</code>)
-              </li>
-            </ul>
-
-            <h4>Place Properties</h4>
-            <ul>
-              <li>
-                <code>.count</code> - Number of tokens (e.g., <code>$1.count &gt; 0</code>)
-              </li>
-              <li>
-                <code>.full</code> - Place at capacity (e.g., <code>$1.full</code> or <code>!$2.full</code>)
-              </li>
-            </ul>
-
-            <h4>Token Properties (Car type)</h4>
-            <ul>
-              <li>
-                <code>.model</code>, <code>.number</code>, <code>.color</code>
-              </li>
-              <li>
-                <code>.isBus</code>, <code>.isTaxi</code>, <code>.isPriority</code>
-              </li>
-              <li>
-                <code>.isForMe</code> - Car routing (e.g., <code>$1[0].isForMe</code>)
-              </li>
-              <li>
-                <code>.targets</code> - Array of route targets
-              </li>
-            </ul>
-
-            <h4>Operators</h4>
-            <ul>
-              <li>
-                <strong>Comparison:</strong> <code>&gt;</code>, <code>&lt;</code>, <code>==</code>, <code>!=</code>, <code>&gt;=</code>, <code>&lt;=</code>
-              </li>
-              <li>
-                <strong>Logical:</strong> <code>&amp;&amp;</code> (AND), <code>||</code> (OR), <code>!</code> (NOT)
-              </li>
-              <li>
-                <strong>Arithmetic:</strong> <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>
-              </li>
-              <li>
-                <strong>Grouping:</strong> <code>(</code> <code>)</code>
-              </li>
-            </ul>
-
-            <h4>Examples</h4>
-            <ul>
-              <li>
-                <code>$1.count &gt; 0</code> - Place has tokens
-              </li>
-              <li>
-                <code>$1[0] &gt; 5.5 &amp;&amp; $2.count &lt; 10</code> - Compound condition
-              </li>
-              <li>
-                <code>$1[0].isForMe</code> - Car routing
-              </li>
-              <li>
-                <code>$1[0] + $2[0] &gt; 100</code> - Arithmetic
-              </li>
-            </ul>
-          </div>
-        )}
-      </div>
+      <DslSyntaxHelp mode="condition" inputPlaces={inputPlaces} />
     </div>
   );
 };

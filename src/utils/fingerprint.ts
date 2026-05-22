@@ -73,9 +73,8 @@ export function computeFingerprint(
               // Build activation signature based on type
               if (a.type === 'Move' || a.type === 'Copy') {
                 return `${a.type}:${a.input.number}:${a.input.tokenIndex ?? ''}`;
-              } else if (a.type === 'Add' || a.type === 'Sub') {
-                const inputsStr = a.inputs.map(i => `${i.number}:${i.tokenIndex ?? ''}`).join(',');
-                return `${a.type}:${inputsStr}`;
+              } else if (a.type === 'Expression') {
+                return `Expression:${a.expression}`;
               } else if (a.type === 'SendOverNetwork') {
                 return `${a.type}:${a.input.number}:${a.targetNet}:${a.targetPlace}`;
               } else if (a.type === 'Clear') {
