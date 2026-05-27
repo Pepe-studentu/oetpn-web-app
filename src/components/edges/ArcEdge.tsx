@@ -7,6 +7,7 @@ import './ArcEdge.css';
 // Extended data type with optional highlight state
 interface ArcEdgeData extends ArcData {
   highlightState?: 'fireable' | 'scheduled' | null;
+  showBadge?: boolean;
 }
 
 /**
@@ -93,7 +94,7 @@ const ArcEdge = memo(
 
     // Badge (priority label)
     const badgeOffset = 30;
-    const shouldShowBadge = length >= 60; // use original length to avoid hiding on short edges
+    const shouldShowBadge = length >= 60 && (data?.showBadge !== false); // use original length to avoid hiding on short edges
     const priority = data?.priority || 1;
 
     const badgeT = adjustedLength > 0 ? Math.max(0, 1 - badgeOffset / adjustedLength) : 0.5;

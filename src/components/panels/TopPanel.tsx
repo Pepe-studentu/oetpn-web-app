@@ -76,6 +76,10 @@ interface TopPanelProps {
 
   // RNG seed configuration
   onSeedModeChange?: (useIdAsSeed: boolean) => void;
+
+  // Priority badge visibility
+  showPriorityBadges?: boolean;
+  onTogglePriorityBadges?: (show: boolean) => void;
 }
 
 const TopPanel: React.FC<TopPanelProps> = ({
@@ -100,6 +104,8 @@ const TopPanel: React.FC<TopPanelProps> = ({
   onStop,
   onTickDurationChange,
   onSeedModeChange,
+  showPriorityBadges = true,
+  onTogglePriorityBadges,
 }) => {
   // Local state for the duration input
   const [durationInput, setDurationInput] = useState(
@@ -326,6 +332,20 @@ const TopPanel: React.FC<TopPanelProps> = ({
                     title="Use Net ID as random seed for reproducible randomization"
                   >
                     Use ID as seed
+                  </Button>
+                  <Button
+                    variant={showPriorityBadges ? 'contained' : 'outlined'}
+                    size="small"
+                    onClick={() => onTogglePriorityBadges?.(!showPriorityBadges)}
+                    sx={{
+                      fontSize: '11px',
+                      padding: '2px 8px',
+                      minWidth: 'auto',
+                      textTransform: 'none',
+                    }}
+                    title="Toggle priority badge visibility on arcs"
+                  >
+                    {showPriorityBadges ? '✓ Badges' : 'Badges'}
                   </Button>
                 </div>
               </div>

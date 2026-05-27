@@ -62,10 +62,11 @@ interface CanvasProps {
   onAnchorChange?: (anchorNodeId: string | null) => void;
   highlightData?: PredictionState | null;
   isPlaying?: boolean;
+  showPriorityBadges?: boolean;
 }
 
 const Canvas = forwardRef<CanvasRef, CanvasProps>(
-  ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate, onAnchorChange, highlightData, isPlaying = false }, ref) => {
+  ({ onNodeSelect, onEdgeSelect, onNodesUpdate, onEdgesUpdate, onAnchorChange, highlightData, isPlaying = false, showPriorityBadges = true }, ref) => {
   // History management
   const {
     state: historyState,
@@ -600,7 +601,9 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
         setSourceNodeId(null);
         setCursorPosition(null);
         setIsHoveringNode(false);
-      } else if (e.key === 'Escape') {
+      } else if (e.key === 'Escape' || e.key === ' ') {
+        // Escape or Space - Enter normal mode
+        if (e.key === ' ') e.preventDefault();
         setAddMode(null);
         setConnectionMode(false);
         setSourceNodeId(null);
@@ -867,31 +870,29 @@ const Canvas = forwardRef<CanvasRef, CanvasProps>(
     });
   }, [nodes, highlightData]);
 
-  // Add highlight state to edges based on prediction
+  // Add highlight state and badge visibility to edges based on prediction
   const edgesWithHighlight = React.useMemo(() => {
-    if (!highlightData) return edges;
-    
     return edges.map((edge) => {
-      const arcId = edge.data?.id || edge.id;
-      
       let highlightState: 'fireable' | 'scheduled' | null = null;
-      if (highlightData.fireableArcs.includes(arcId)) {
-        highlightState = 'fireable';
-      } else if (highlightData.scheduledArcs.includes(arcId)) {
-        highlightState = 'scheduled';
+      if (highlightData) {
+        const arcId = edge.data?.id || edge.id;
+        if (highlightData.fireableArcs.includes(arcId)) {
+          highlightState = 'fireable';
+        } else if (highlightData.scheduledArcs.includes(arcId)) {
+          highlightState = 'scheduled';
+        }
       }
-      
-      if (highlightState === null) return edge;
-      
+
       return {
         ...edge,
         data: {
           ...edge.data,
           highlightState,
+          showBadge: showPriorityBadges,
         },
       };
     });
-  }, [edges, highlightData]);
+  }, [edges, highlightData, showPriorityBadges]);
 
   return (
     <div className={containerClass} ref={canvasRef}>

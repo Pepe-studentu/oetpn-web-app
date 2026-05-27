@@ -42,6 +42,9 @@ function App() {
   // RNG seed mode for randomizing places (uses netId as seed when enabled)
   const [useNetIdAsSeed, setUseNetIdAsSeed] = useState(false);
 
+  // Priority badge visibility
+  const [showPriorityBadges, setShowPriorityBadges] = useState(true);
+
   const handleMouseDown = useCallback(() => {
     isDraggingRef.current = true;
   }, []);
@@ -390,6 +393,8 @@ function App() {
               onStop={simulator.stop}
               onTickDurationChange={simulator.setTickDuration}
               onSeedModeChange={setUseNetIdAsSeed}
+              showPriorityBadges={showPriorityBadges}
+              onTogglePriorityBadges={setShowPriorityBadges}
             />
           </div>
         )}
@@ -413,6 +418,7 @@ function App() {
               onAnchorChange={setAnchorNodeId}
               highlightData={validPrediction}
               isPlaying={simulator.isPlaying}
+              showPriorityBadges={showPriorityBadges}
             />
           </div>
           <div className="right-panel-container">
